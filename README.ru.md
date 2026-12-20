@@ -87,7 +87,9 @@ Windows XP–11, следует системной теме, цветам и ш�
 |---|---|
 | ![Настройки](README/settings.png) | ![Перейти к аяту](README/goto.png) |
 
-![О переводах](README/about-translations.png)
+<p align="center">
+  <img src="README/about-translations.png" alt="О переводах"/>
+</p>
 
 ## Запуск
 
