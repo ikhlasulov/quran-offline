@@ -85,7 +85,9 @@ works without a network connection and does not collect any data.
 |---|---|
 | ![Settings](README/settings.png) | ![Go to ayah](README/goto.png) |
 
-![About translations](README/about-translations.png)
+<p align="center">
+  <img src="README/about-translations.png" alt="About translations"/>
+</p>
 
 ## Installation
 
