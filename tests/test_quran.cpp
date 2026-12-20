@@ -1,0 +1,690 @@
+#include "../src/json.h"
+#include "../src/quran.h"
+#include "../src/render.h"
+#include "../src/search.h"
+#include "../src/settings.h"
+#include "../src/util.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_failed = 0;
+int g_passed = 0;
+
+void check(bool condition, const char *expression, const char *file, int line) {
+    if (condition) {
+        ++g_passed;
+    } else {
+        ++g_failed;
+        std::printf("FAIL %s:%d: %s\n", file, line, expression);
+    }
+}
+
+#define CHECK(expr) check((expr), #expr, __FILE__, __LINE__)
+
+std::wstring tempPath(const wchar_t *name) {
+    wchar_t dir[MAX_PATH * 2];
+    DWORD size = GetTempPathW(static_cast<DWORD>(std::size(dir)), dir);
+    std::wstring base(dir, size);
+    if (!base.empty() && base.back() != L'\\' && base.back() != L'/') {
+        base += L"\\";
+    }
+    base += L"quran-offline-tests-";
+    base += std::to_wstring(GetCurrentProcessId());
+    ensureDirectory(base);
+    return base + L"\\" + name;
+}
+
+void testUtilAndJson() {
+    const std::wstring russian = L"Привет, мир! Ёжик и ещё текст.";
+    CHECK(wide(utf8(russian)) == russian);
+    CHECK(utf8(wide("Проверка UTF-8")) == "Проверка UTF-8");
+    CHECK(trimWide(L"  abc \t ") == L"abc");
+    CHECK(lowerWide(L"Привет ABC") == L"привет abc");
+
+    const std::wstring path = tempPath(L"util-roundtrip.json");
+    const std::string content = "{\"текст\":\"Привет\"}";
+    CHECK(writeFileAtomicUtf8(path, content));
+    std::string loaded;
+    CHECK(readFileUtf8(path, loaded));
+    CHECK(loaded == content);
+    std::string missing;
+    CHECK(!readFileUtf8(tempPath(L"does-not-exist.bin"), missing));
+    DeleteFileW(path.c_str());
+
+    Json root = Json::parse(
+        "{\"version\":1,\"name\":\"\\u0424\\u0430\\u0434\\u0436\\u0440\","
+        "\"list\":[1,2,3],\"ok\":true,\"num\":12.5}");
+    CHECK(root.isObject());
+    CHECK(root.get("version").asInt() == 1);
+    CHECK(root.get("name").asString() == "Фаджр");
+    CHECK(root.get("list").array().size() == 3);
+    CHECK(root.get("ok").asBool());
+    CHECK(root.get("num").asDouble() == 12.5);
+    const std::string dumped = root.dump(0);
+    const Json reparsed = Json::parse(dumped);
+    CHECK(reparsed.get("name").asString() == "Фаджр");
+    std::string error;
+    CHECK(Json::parse("{broken", &error).isNull());
+    CHECK(!error.empty());
+}
+
+void testSettings() {
+    AppSettings defaults;
+    defaults.clamp();
+    CHECK(defaults.translation == "kuliev");
+    CHECK(defaults.showArabic);
+    CHECK(defaults.showTranslation);
+    CHECK(defaults.showTranslit);
+    CHECK(defaults.arabicSize == 28);
+    CHECK(defaults.translationSize == 11);
+    CHECK(defaults.footnotes);
+    CHECK(defaults.openLastPosition);
+    CHECK(isValidTranslationKey("saadi"));
+    CHECK(!isValidTranslationKey("unknown"));
+
+    AppSettings s;
+    s.translation = "saadi";
+    s.showArabic = true;
+    s.showTranslation = false;
+    s.showTranslit = true;
+    s.arabicSize = 34;
+    s.translationSize = 14;
+    s.footnotes = false;
+    s.openLastPosition = false;
+    s.lastSura = 18;
+    s.lastAyah = 10;
+    s.windowSaved = true;
+    s.windowX = 40;
+    s.windowY = 50;
+    s.windowW = 1200;
+    s.windowH = 800;
+    s.windowMaximized = true;
+    s.activeTab = 1;
+
+    const Json json = settingsToJson(s);
+    CHECK(!json.get("view").isString());
+    AppSettings loaded;
+    settingsFromJson(json, loaded);
+    CHECK(loaded.translation == "saadi");
+    CHECK(loaded.showArabic);
+    CHECK(!loaded.showTranslation);
+    CHECK(loaded.showTranslit);
+    CHECK(loaded.arabicSize == 34);
+    CHECK(loaded.translationSize == 14);
+    CHECK(!loaded.footnotes);
+    CHECK(!loaded.openLastPosition);
+    CHECK(loaded.lastSura == 18 && loaded.lastAyah == 10);
+    CHECK(loaded.windowSaved && loaded.windowX == 40 && loaded.windowY == 50);
+    CHECK(loaded.windowW == 1200 && loaded.windowH == 800);
+    CHECK(loaded.windowMaximized);
+    CHECK(loaded.activeTab == 1);
+
+    // Migrate the old single-mode "view" setting into independent layers.
+    {
+        AppSettings legacy;
+        settingsFromJson(Json::parse("{\"view\":\"both\"}"), legacy);
+        CHECK(legacy.showArabic && legacy.showTranslation && legacy.showTranslit);
+        settingsFromJson(Json::parse("{\"view\":\"arabic\"}"), legacy);
+        CHECK(legacy.showArabic && !legacy.showTranslation
+              && !legacy.showTranslit);
+        settingsFromJson(Json::parse("{\"view\":\"translation\"}"), legacy);
+        CHECK(!legacy.showArabic && legacy.showTranslation
+              && !legacy.showTranslit);
+        settingsFromJson(Json::parse("{\"view\":\"translit\"}"), legacy);
+        CHECK(!legacy.showArabic && legacy.showTranslation
+              && legacy.showTranslit);
+        settingsFromJson(Json::parse("{\"view\":\"bogus\"}"), legacy);
+        CHECK(legacy.showArabic && legacy.showTranslation && legacy.showTranslit);
+    }
+
+    AppSettings clamped;
+    clamped.translation = "bogus";
+    clamped.showArabic = false;
+    clamped.showTranslation = false;
+    clamped.showTranslit = false;
+    clamped.arabicSize = 500;
+    clamped.translationSize = 1;
+    clamped.lastSura = 999;
+    clamped.lastAyah = 0;
+    clamped.activeTab = 9;
+    clamped.clamp();
+    CHECK(clamped.translation == "kuliev");
+    CHECK(clamped.showArabic);
+    CHECK(clamped.arabicSize == 40);
+    CHECK(clamped.translationSize == 9);
+    CHECK(clamped.lastSura == 114);
+    CHECK(clamped.lastAyah == 1);
+    CHECK(clamped.activeTab == 1);
+
+    const std::wstring path = tempPath(L"settings.json");
+    CHECK(s.save(path));
+    AppSettings fromDisk;
+    CHECK(fromDisk.load(path));
+    CHECK(fromDisk.translation == "saadi");
+    CHECK(fromDisk.lastSura == 18 && fromDisk.lastAyah == 10);
+    CHECK(fromDisk.showArabic);
+    CHECK(!fromDisk.showTranslation);
+    CHECK(fromDisk.showTranslit);
+    DeleteFileW(path.c_str());
+}
+
+void testQuranData(const QuranData &quran) {
+    const std::vector<std::string> keys = QuranData::translationKeys();
+    CHECK(keys.size() == 4);
+    CHECK(keys[0] == "kuliev" && keys[1] == "abuadel"
+          && keys[2] == "saadi" && keys[3] == "ibn");
+    CHECK(quran.translations().size() == 4);
+    for (const TranslationInfo &info : quran.translations()) {
+        CHECK(!info.key.empty());
+        CHECK(!info.title.empty());
+        CHECK(!info.description.empty());
+    }
+    CHECK(quran.translation("saadi") != nullptr);
+    CHECK(quran.translation("missing") == nullptr);
+
+    CHECK(quran.suras().size() == 114);
+    const SuraInfo *first = quran.suraInfo(1);
+    const SuraInfo *second = quran.suraInfo(2);
+    const SuraInfo *last = quran.suraInfo(114);
+    CHECK(first && first->ayahCount == 7);
+    CHECK(second && second->ayahCount == 286);
+    CHECK(last && last->ayahCount == 6);
+    CHECK(quran.suraInfo(0) == nullptr && quran.suraInfo(115) == nullptr);
+    if (first) {
+        CHECK(!first->nameTranslit.empty());
+        CHECK(first->revelation == "meccan");
+        CHECK(!first->description.empty());
+    }
+    if (second) CHECK(second->revelation == "medinan");
+
+    int totalAyahs = 0;
+    int saadiParts = 0;
+    int saadiHints = 0;
+    int problems = 0;
+    bool sawMultilineIbn = false;
+    for (int number = 1; number <= 114; ++number) {
+        Sura sura;
+        std::string error;
+        if (!quran.loadSura(number, sura, &error)) {
+            std::printf("FAIL loadSura(%d): %s\n", number, error.c_str());
+            ++g_failed;
+            continue;
+        }
+        CHECK(sura.number == number);
+        const SuraInfo *info = quran.suraInfo(number);
+        CHECK(info && static_cast<int>(sura.ayahs.size()) == info->ayahCount);
+        for (size_t i = 0; i < sura.ayahs.size(); ++i) {
+            const Ayah &ayah = sura.ayahs[i];
+            if (ayah.n != static_cast<int>(i) + 1) ++problems;
+            if (ayah.arabic.empty() || ayah.translit.empty()
+                || ayah.kuliev.empty() || ayah.abuadel.empty()
+                || ayah.ibn.empty() || ayah.saadi.empty()) {
+                ++problems;
+            }
+            const std::string fields[] = {ayah.arabic, ayah.translit,
+                                          ayah.kuliev, ayah.abuadel,
+                                          ayah.ibn};
+            for (const std::string &field : fields) {
+                if (field.find("<div") != std::string::npos
+                    || field.find("<span") != std::string::npos
+                    || field.find("</") != std::string::npos) {
+                    ++problems;
+                }
+            }
+            if (ayah.ibn.find('\n') != std::string::npos) sawMultilineIbn = true;
+            for (const SaadiPart &part : ayah.saadi) {
+                ++saadiParts;
+                if (part.hint) {
+                    ++saadiHints;
+                    if (part.text.empty()) ++problems;
+                } else if (part.text.empty()) {
+                    ++problems;
+                }
+                if (part.text.find("</") != std::string::npos) ++problems;
+            }
+            totalAyahs += 1;
+        }
+    }
+    CHECK(totalAyahs == 6236);
+    CHECK(problems == 0);
+    CHECK(saadiHints == 4742);
+    CHECK(saadiParts > saadiHints);
+    CHECK(sawMultilineIbn);
+    std::printf("Data: %d ayahs, %d saadi parts (%d footnotes), problems=%d\n",
+                totalAyahs, saadiParts, saadiHints, problems);
+
+    Sura sura1;
+    CHECK(quran.loadSura(1, sura1));
+    CHECK(sura1.ayahs.size() == 7);
+    if (!sura1.ayahs.empty()) {
+        const Ayah &a = sura1.ayahs[0];
+        CHECK(wide(a.kuliev).find(L"Аллах") != std::wstring::npos);
+        CHECK(a.saadi.size() >= 2);
+        CHECK(!a.arabic.empty());
+    }
+    Sura sura112;
+    CHECK(quran.loadSura(112, sura112));
+    CHECK(sura112.ayahs.size() == 4);
+
+    Sura bad;
+    std::string error;
+    CHECK(!quran.loadSura(0, bad, &error));
+    CHECK(!quran.loadSura(115, bad, &error));
+    const std::string previous = error;
+    CHECK(!quran.loadSura(115, bad, &error));
+    CHECK(!error.empty());
+    (void)previous;
+}
+
+void testSearch(const QuranData &quran) {
+    CHECK(normalizeSearchUtf8("Ёлка") == "елка");
+    CHECK(normalizeSearchUtf8("ПРИВЕТ") == "привет");
+    CHECK(normalizeSearchUtf8("ещё") == "еще");
+    CHECK(normalizeSearchUtf8("Hello") == "hello");
+    CHECK(normalizeSearchUtf8("Ёлка").size() == std::string("Ёлка").size());
+    CHECK(normalizeSearchWide(L"ПРИВЕТ Ёж") == L"привет еж");
+    const std::vector<std::string> words =
+        queryWordsUtf8("  Привет   МИР привет ");
+    CHECK(words.size() == 2);
+    CHECK(words[0] == "привет" && words[1] == "мир");
+    const std::vector<std::wstring> wwords =
+        queryWordsWide(L"  Аллах\tМилостивый аллах ");
+    CHECK(wwords.size() == 2);
+    CHECK(wwords[0] == L"аллах" && wwords[1] == L"милостивый");
+
+    SearchEngine engine(&quran);
+    CHECK(!engine.isLoaded(0));
+    CHECK(engine.packText(0).empty());
+    CHECK(!engine.isLoaded(-1) && !engine.isLoaded(4));
+
+    std::vector<SearchResult> kulievAll;
+    std::string error;
+    CHECK(engine.search("Аллах", 0, kulievAll, &error));
+    CHECK(!kulievAll.empty());
+    CHECK(engine.isLoaded(0));
+    CHECK(!engine.isLoaded(1));
+    CHECK(!engine.packText(0).empty());
+    bool has11 = false;
+    for (const SearchResult &r : kulievAll) {
+        CHECK(r.translationIndex == 0);
+        CHECK(r.translationKey == "kuliev");
+        CHECK(r.snippet.find("\xC2\xAB") != std::string::npos);
+        CHECK(r.snippet.find("\xC2\xBB") != std::string::npos);
+        if (r.sura == 1 && r.ayah == 1) has11 = true;
+    }
+    CHECK(has11);
+
+    std::vector<SearchResult> lower;
+    CHECK(engine.search("аллах", 0, lower, &error));
+    CHECK(lower.size() == kulievAll.size());
+
+    std::vector<SearchResult> andQuery;
+    CHECK(engine.search("аллах милосердного", 0, andQuery, &error));
+    CHECK(!andQuery.empty());
+    CHECK(andQuery.size() < kulievAll.size());
+    bool andHas11 = false;
+    for (const SearchResult &r : andQuery) {
+        if (r.sura == 1 && r.ayah == 1) andHas11 = true;
+        CHECK(r.translationKey == "kuliev");
+    }
+    CHECK(andHas11);
+
+    std::vector<SearchResult> none;
+    CHECK(engine.search("нетакогословавтекстекотороготочнонет", 0, none,
+                        &error));
+    CHECK(none.empty());
+
+    std::vector<SearchResult> empty;
+    CHECK(engine.search("   ", 0, empty, &error));
+    CHECK(empty.empty());
+    CHECK(engine.search("Аллах", 4, empty, &error) == false);
+    CHECK(!error.empty());
+
+    std::vector<SearchResult> saadi;
+    CHECK(engine.search("лексического", 2, saadi, &error));
+    CHECK(!saadi.empty());
+    CHECK(engine.isLoaded(2));
+    bool hint11 = false;
+    int hintCount = 0;
+    for (const SearchResult &r : saadi) {
+        CHECK(r.translationKey == "saadi");
+        if (r.hint) ++hintCount;
+        if (r.sura == 1 && r.ayah == 1 && r.hint) hint11 = true;
+    }
+    CHECK(hint11);
+    CHECK(hintCount > 0);
+    CHECK(kulievAll.size() > 0);
+
+    std::vector<SearchResult> allTranslations;
+    CHECK(engine.search("Аллах", -1, allTranslations, &error));
+    CHECK(allTranslations.size() > kulievAll.size());
+    bool seenPack[4] = {false, false, false, false};
+    for (const SearchResult &r : allTranslations) {
+        if (r.translationIndex >= 0 && r.translationIndex < 4) {
+            seenPack[r.translationIndex] = true;
+        }
+    }
+    CHECK(seenPack[0] && seenPack[1] && seenPack[2] && seenPack[3]);
+
+    // Results must be ordered by sura, ayah, then translation.
+    bool ordered = true;
+    for (size_t i = 1; i < allTranslations.size(); ++i) {
+        const SearchResult &a = allTranslations[i - 1];
+        const SearchResult &b = allTranslations[i];
+        if (a.sura > b.sura
+            || (a.sura == b.sura && a.ayah > b.ayah)
+            || (a.sura == b.sura && a.ayah == b.ayah
+                && a.translationIndex > b.translationIndex)) {
+            ordered = false;
+            break;
+        }
+    }
+    CHECK(ordered);
+
+    engine.clearCache();
+    CHECK(!engine.isLoaded(0));
+    CHECK(engine.packText(0).empty());
+}
+
+void testSanitizer() {
+    struct Case {
+        wchar_t input;
+        const wchar_t *expected;
+    };
+    const Case cases[] = {
+        {0x06D6, L"\u0635\u0644\u0649"},
+        {0x06D7, L"\u0642\u0644\u0649"},
+        {0x06D8, L"\u0644\u0627\u0632\u0645"},
+        {0x06D9, L"\u0644\u0627"},
+        {0x06DA, L"\u062C"},
+        {0x06DB, L"\u2026"},
+        {0x06DC, L"\u0633"},
+        {0x06E9, L"\u0633\u062C\u062F\u0629"},
+        {0xFD3E, L"("},
+        {0xFD3F, L")"},
+        {0xFDFA, L"\u043C\u0438\u0440 \u0435\u043C\u0443 \u0438 "
+                  L"\u0431\u043B\u0430\u0433\u043E\u0441\u043B\u043E"
+                  L"\u0432\u0435\u043D\u0438\u0435 \u0410\u043B\u043B"
+                  L"\u0430\u0445\u0430"},
+    };
+    for (const Case &item : cases) {
+        const std::wstring out =
+            sanitizeDisplayText(std::wstring(1, item.input));
+        CHECK(out == item.expected);
+    }
+    std::wstring mixed = L"a";
+    for (const Case &item : cases) mixed.push_back(item.input);
+    mixed += L"b";
+    const std::wstring clean = sanitizeDisplayText(mixed);
+    CHECK(clean.front() == L'a');
+    CHECK(clean.back() == L'b');
+    for (wchar_t ch : clean) {
+        CHECK(ch != 0xFD3E && ch != 0xFD3F && ch != 0xFDFA);
+        CHECK(!(ch >= 0x06D6 && ch <= 0x06ED));
+    }
+}
+
+void testRender(const QuranData &quran) {
+    Sura sura;
+    CHECK(quran.loadSura(1, sura));
+    if (sura.ayahs.empty()) return;
+
+    RenderOptions options;
+    options.footnotes = true;
+    const RenderDocument doc = buildRenderDocument(sura, options);
+    CHECK(!doc.text.empty());
+    CHECK(doc.ayahs.size() == 7);
+    CHECK(doc.text.find(L"1:1") != std::wstring::npos);
+    CHECK(doc.text.find(L"1:7") != std::wstring::npos);
+    CHECK(doc.text.find(L"\n") == std::wstring::npos);
+    CHECK(doc.text.find(L"\r\r") == std::wstring::npos);
+    CHECK(doc.text.find(wide(sura.ayahs[0].arabic)) != std::wstring::npos);
+    CHECK(doc.text.find(wide(sura.ayahs[0].kuliev)) != std::wstring::npos);
+    CHECK(doc.text.find(wide(sura.ayahs[0].translit)) != std::wstring::npos);
+    CHECK(!doc.paragraphs.empty());
+    bool sawNumberPara = false, sawArabicPara = false,
+         sawTranslitPara = false, sawTranslationPara = false;
+    for (size_t i = 0; i < doc.paragraphs.size(); ++i) {
+        const ParagraphRange &paragraph = doc.paragraphs[i];
+        CHECK(paragraph.end > paragraph.start);
+        CHECK(doc.text[static_cast<size_t>(paragraph.end - 1)] == L'\r');
+        if (i > 0) CHECK(paragraph.start == doc.paragraphs[i - 1].end);
+        switch (paragraph.kind) {
+        case ParagraphKind::Number: sawNumberPara = true; break;
+        case ParagraphKind::Arabic: sawArabicPara = true; break;
+        case ParagraphKind::ArabicWrap: break;
+        case ParagraphKind::Translit: sawTranslitPara = true; break;
+        case ParagraphKind::Translation: sawTranslationPara = true; break;
+        case ParagraphKind::Footnote: break;
+        }
+    }
+    CHECK(doc.paragraphs.front().start == 0);
+    CHECK(doc.paragraphs.back().end
+          == static_cast<int>(doc.text.size()));
+    CHECK(sawNumberPara && sawArabicPara && sawTranslitPara
+          && sawTranslationPara);
+    CHECK(!doc.paragraphs.front().lastInAyah);
+    CHECK(doc.paragraphs.back().lastInAyah);
+
+    bool sawNumber = false, sawArabic = false, sawTranslitGray = false,
+         sawTranslitNormal = false, sawTranslation = false,
+         sawFootnote = false;
+    for (const FormatRun &run : doc.runs) {
+        CHECK(run.end > run.start);
+        switch (run.kind) {
+        case RunKind::Number: sawNumber = true; break;
+        case RunKind::Arabic: sawArabic = true; break;
+        case RunKind::TranslitGray: sawTranslitGray = true; break;
+        case RunKind::TranslitNormal: sawTranslitNormal = true; break;
+        case RunKind::Translation: sawTranslation = true; break;
+        case RunKind::Footnote: sawFootnote = true; break;
+        }
+    }
+    CHECK(sawNumber && sawArabic && sawTranslitGray && !sawTranslitNormal
+          && sawTranslation && !sawFootnote);
+
+    const AyahRange *firstRange = doc.rangeForAyah(1);
+    CHECK(firstRange != nullptr);
+    if (firstRange) {
+        CHECK(firstRange->start == 0);
+        CHECK(firstRange->end > firstRange->start);
+        CHECK(doc.ayahAtPosition(firstRange->start) == 1);
+        CHECK(doc.ayahAtPosition(firstRange->end - 1) == 1);
+        if (doc.ayahs.size() > 1) {
+            CHECK(firstRange->end == doc.ayahs[1].start);
+            CHECK(doc.ayahAtPosition(firstRange->end) == 2);
+        }
+    }
+    CHECK(doc.rangeForAyah(99) == nullptr);
+    CHECK(doc.ayahAtPosition(1000000) == 7);
+
+    // Arabic-only layer combination.
+    RenderOptions arabicOnly = options;
+    arabicOnly.showTranslation = false;
+    arabicOnly.showTranslit = false;
+    const RenderDocument arabicDoc = buildRenderDocument(sura, arabicOnly);
+    CHECK(arabicDoc.text.find(wide(sura.ayahs[0].kuliev))
+          == std::wstring::npos);
+    CHECK(arabicDoc.text.find(wide(sura.ayahs[0].translit))
+          == std::wstring::npos);
+    CHECK(arabicDoc.text.find(wide(sura.ayahs[0].arabic))
+          != std::wstring::npos);
+    for (const FormatRun &run : arabicDoc.runs) {
+        CHECK(run.kind == RunKind::Number || run.kind == RunKind::Arabic);
+    }
+
+    // Translation-only layer combination.
+    RenderOptions translationOnly = options;
+    translationOnly.showArabic = false;
+    translationOnly.showTranslit = false;
+    const RenderDocument transDoc = buildRenderDocument(sura, translationOnly);
+    CHECK(transDoc.text.find(wide(sura.ayahs[0].arabic))
+          == std::wstring::npos);
+    CHECK(transDoc.text.find(wide(sura.ayahs[0].translit))
+          == std::wstring::npos);
+    CHECK(transDoc.text.find(wide(sura.ayahs[0].kuliev))
+          != std::wstring::npos);
+    bool transHasArabicRun = false;
+    for (const FormatRun &run : transDoc.runs) {
+        if (run.kind == RunKind::Arabic) transHasArabicRun = true;
+    }
+    CHECK(!transHasArabicRun);
+
+    // Transliteration + translation (transliteration is primary, not gray).
+    RenderOptions translit = options;
+    translit.showArabic = false;
+    const RenderDocument translitDoc = buildRenderDocument(sura, translit);
+    bool normalRun = false, grayRun = false;
+    for (const FormatRun &run : translitDoc.runs) {
+        if (run.kind == RunKind::TranslitNormal) normalRun = true;
+        if (run.kind == RunKind::TranslitGray) grayRun = true;
+    }
+    CHECK(normalRun && !grayRun);
+    CHECK(translitDoc.text.find(wide(sura.ayahs[0].arabic))
+          == std::wstring::npos);
+    CHECK(translitDoc.text.find(wide(sura.ayahs[0].kuliev))
+          != std::wstring::npos);
+
+    // Transliteration-only layer combination.
+    RenderOptions translitOnly = options;
+    translitOnly.showArabic = false;
+    translitOnly.showTranslation = false;
+    const RenderDocument translitOnlyDoc =
+        buildRenderDocument(sura, translitOnly);
+    CHECK(translitOnlyDoc.text.find(wide(sura.ayahs[0].arabic))
+          == std::wstring::npos);
+    CHECK(translitOnlyDoc.text.find(wide(sura.ayahs[0].kuliev))
+          == std::wstring::npos);
+    CHECK(translitOnlyDoc.text.find(wide(sura.ayahs[0].translit))
+          != std::wstring::npos);
+    for (const FormatRun &run : translitOnlyDoc.runs) {
+        CHECK(run.kind == RunKind::Number
+              || run.kind == RunKind::TranslitNormal);
+    }
+
+    // All independent layers can be enabled together.
+    RenderOptions allLayers = options;
+    allLayers.showArabic = true;
+    allLayers.showTranslation = true;
+    allLayers.showTranslit = true;
+    const RenderDocument allDoc = buildRenderDocument(sura, allLayers);
+    CHECK(allDoc.text.find(wide(sura.ayahs[0].arabic)) != std::wstring::npos);
+    CHECK(allDoc.text.find(wide(sura.ayahs[0].translit))
+          != std::wstring::npos);
+    CHECK(allDoc.text.find(wide(sura.ayahs[0].kuliev))
+          != std::wstring::npos);
+
+    // Saadi with and without footnotes.
+    RenderOptions saadiOn = options;
+    saadiOn.translationKey = "saadi";
+    saadiOn.footnotes = true;
+    const RenderDocument saadiOnDoc = buildRenderDocument(sura, saadiOn);
+    CHECK(saadiOnDoc.text.find(L"[1]") != std::wstring::npos);
+    bool saadiFootnoteRun = false;
+    for (const FormatRun &run : saadiOnDoc.runs) {
+        if (run.kind == RunKind::Footnote) saadiFootnoteRun = true;
+    }
+    CHECK(saadiFootnoteRun);
+    CHECK(saadiOnDoc.text.find(L"[1]") != std::wstring::npos);
+
+    std::wstring hintText;
+    for (const SaadiPart &part : sura.ayahs[0].saadi) {
+        if (part.hint) {
+            hintText = wide(part.text);
+            break;
+        }
+    }
+    CHECK(!hintText.empty());
+    if (hintText.size() > 24) hintText.resize(24);
+    CHECK(saadiOnDoc.text.find(hintText) != std::wstring::npos);
+
+    RenderOptions saadiOff = saadiOn;
+    saadiOff.footnotes = false;
+    const RenderDocument saadiOffDoc = buildRenderDocument(sura, saadiOff);
+    bool offFootnoteRun = false;
+    for (const FormatRun &run : saadiOffDoc.runs) {
+        if (run.kind == RunKind::Footnote) offFootnoteRun = true;
+    }
+    CHECK(!offFootnoteRun);
+    CHECK(saadiOffDoc.text.find(L"[1]") == std::wstring::npos);
+    CHECK(saadiOffDoc.text.find(hintText) == std::wstring::npos);
+
+    // Ibn Kasir paragraphs become separate RichEdit paragraphs.
+    Sura sura2;
+    CHECK(quran.loadSura(2, sura2));
+    RenderOptions ibn = options;
+    ibn.translationKey = "ibn";
+    ibn.showArabic = false;
+    ibn.showTranslation = true;
+    ibn.showTranslit = false;
+    const RenderDocument ibnDoc = buildRenderDocument(sura2, ibn);
+    CHECK(ibnDoc.text.find(L'\n') == std::wstring::npos);
+    CHECK(ibnDoc.text.find(L'\r') != std::wstring::npos);
+
+    // Sanitizer must remove unsupported Tahoma Quranic signs from rendered text.
+    Sura sura2Check;
+    CHECK(quran.loadSura(27, sura2Check));
+    RenderOptions both = options;
+    both.showArabic = true;
+    both.showTranslation = true;
+    both.showTranslit = true;
+    both.translationKey = "ibn";
+    const RenderDocument fullDoc = buildRenderDocument(sura2Check, both);
+    for (wchar_t ch : fullDoc.text) {
+        CHECK(ch != 0xFD3E && ch != 0xFD3F && ch != 0xFDFA);
+        CHECK(!(ch >= 0x06D6 && ch <= 0x06ED));
+    }
+    CHECK(fullDoc.text.find(L"\u043C\u0438\u0440 \u0435\u043C\u0443 \u0438 "
+                            L"\u0431\u043B\u0430\u0433\u043E\u0441\u043B"
+                            L"\u043E\u0432\u0435\u043D\u0438\u0435 \u0410"
+                            L"\u043B\u043B\u0430\u0445\u0430")
+              != std::wstring::npos);
+
+    // Query matching helper.
+    const std::vector<std::wstring> query = {L"аллах"};
+    const auto ranges = findQueryRangesWide(
+        doc.text, firstRange ? firstRange->start : 0,
+        firstRange ? firstRange->end : 0, query);
+    CHECK(!ranges.empty());
+    for (const auto &range : ranges) {
+        if (firstRange) {
+            CHECK(range.first >= firstRange->start);
+            CHECK(range.second <= firstRange->end);
+            CHECK(range.second > range.first);
+        }
+    }
+    const auto noRanges = findQueryRangesWide(doc.text, 0, 0, query);
+    CHECK(noRanges.empty());
+    const std::vector<std::wstring> longWord = {L"несуществующееслово"};
+    CHECK(findQueryRangesWide(doc.text, firstRange ? firstRange->start : 0,
+                              firstRange ? firstRange->end : 0, longWord)
+              .empty());
+}
+
+}  // namespace
+
+int main() {
+    std::printf("Holy Quran core tests\n");
+    testUtilAndJson();
+    testSettings();
+
+    QuranData quran;
+    const bool loaded = quran.loadFromResources(GetModuleHandleW(nullptr));
+    CHECK(loaded);
+    if (loaded) {
+        testQuranData(quran);
+        testSearch(quran);
+        testSanitizer();
+        testRender(quran);
+    }
+
+    std::printf("Passed: %d, failed: %d\n", g_passed, g_failed);
+    return g_failed == 0 ? 0 : 1;
+}

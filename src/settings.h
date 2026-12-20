@@ -1,0 +1,37 @@
+#pragma once
+
+#include <string>
+
+#include "json.h"
+
+struct AppSettings {
+    std::string translation = "kuliev";
+    bool showArabic = true;
+    bool showTranslation = true;
+    bool showTranslit = true;
+    int arabicSize = 28;
+    int translationSize = 11;
+    bool footnotes = true;
+    bool openLastPosition = true;
+
+    int lastSura = 1;
+    int lastAyah = 1;
+
+    // Window placement and UI state persisted between runs.
+    bool windowSaved = false;
+    int windowX = 0;
+    int windowY = 0;
+    int windowW = 1040;
+    int windowH = 700;
+    bool windowMaximized = false;
+    int activeTab = 0;
+
+    bool load(const std::wstring &path);
+    bool save(const std::wstring &path) const;
+    void clamp();
+};
+
+Json settingsToJson(const AppSettings &settings);
+void settingsFromJson(const Json &root, AppSettings &settings);
+
+bool isValidTranslationKey(const std::string &key);
