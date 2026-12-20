@@ -77,6 +77,10 @@ std::wstring displayWide(const std::string &utf8) {
     return sanitizeDisplayText(wide(utf8));
 }
 
+std::wstring translitWide(const std::string &utf8) {
+    return sanitizeTranslitText(wide(utf8));
+}
+
 std::wstring translationText(const Ayah &ayah, const std::string &key) {
     if (key == "kuliev") return displayWide(ayah.kuliev);
     if (key == "abuadel") return displayWide(ayah.abuadel);
@@ -228,6 +232,30 @@ std::wstring sanitizeDisplayText(const std::wstring &text) {
     return out;
 }
 
+std::wstring sanitizeTranslitText(const std::wstring &text) {
+    std::wstring out;
+    out.reserve(text.size());
+    bool pendingSpace = false;
+    for (wchar_t ch : text) {
+        const bool stripped = (ch >= 0x06D6 && ch <= 0x06ED)
+            || ch == 0xFD3E || ch == 0xFD3F || ch == 0xFDFA;
+        if (stripped) {
+            if (!out.empty()) pendingSpace = true;
+            continue;
+        }
+        if (ch == L' ' || ch == L'\t') {
+            if (!out.empty()) pendingSpace = true;
+            continue;
+        }
+        if (pendingSpace) {
+            out.push_back(L' ');
+            pendingSpace = false;
+        }
+        out.push_back(ch);
+    }
+    return out;
+}
+
 
 bool loadRichEditLibrary() {
     if (g_richEditModule && g_richEditClass) return true;
@@ -371,7 +399,7 @@ RenderDocument buildRenderDocument(const Sura &sura,
             appendArabicText(doc, displayWide(ayah.arabic), options);
         }
         if (showTranslit) {
-            appendParagraph(doc, displayWide(ayah.translit),
+            appendParagraph(doc, translitWide(ayah.translit),
                             translitNormal ? RunKind::TranslitNormal
                                            : RunKind::TranslitGray,
                             ParagraphKind::Translit);

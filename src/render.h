@@ -78,6 +78,9 @@ const wchar_t *richEditClassName();
 
 // Replaces characters that Tahoma cannot render with readable text.
 std::wstring sanitizeDisplayText(const std::wstring &text);
+// Cleans Latin transliteration: omits Quranic pause marks and normalizes
+// spacing so no Arabic characters appear in the transliteration line.
+std::wstring sanitizeTranslitText(const std::wstring &text);
 
 RenderDocument buildRenderDocument(const Sura &sura, const RenderOptions &options);
 void applyDocumentToRichEdit(HWND richEdit, const RenderDocument &doc,

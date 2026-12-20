@@ -50,8 +50,9 @@ works without a network connection and does not collect any data.
   baseline and line spacing for every wrapped line, including long ayahs such
   as 2:282.
 - **Quranic signs**: characters missing from `Tahoma` are replaced with
-  readable equivalents; the salawat sign is shown as «мир ему и благословение
-  Аллаха».
+  readable equivalents in Arabic text; in transliteration pause signs are
+  omitted so the Latin line stays clean. The salawat sign is shown as «мир ему
+  и благословение Аллаха».
 - **Navigation sidebar**: sura filter by number or name with a live count,
   quick sura/ayah jump, random ayah, previous/next sura buttons and example
   search queries — all built from standard system controls.
@@ -90,7 +91,7 @@ works without a network connection and does not collect any data.
 
 ### Installer
 
-Download `HolyQuran-1.0.0-setup.exe` from
+Download `HolyQuran-1.0.1-setup.exe` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) and run it.
 The standard wizard installs the application for all users:
 
@@ -104,12 +105,12 @@ installation folder contains `HolyQuran.exe` and the standard uninstaller
 
 ### Portable archive
 
-Download `HolyQuran-1.0.0-win32.zip` from
+Download `HolyQuran-1.0.1-win32.zip` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), extract it to
 any folder and run `HolyQuran.exe`:
 
 ```text
-HolyQuran-1.0.0-win32\
+HolyQuran-1.0.1-win32\
   HolyQuran.exe
   LICENSE
   THIRD_PARTY.md
@@ -166,7 +167,7 @@ from `installer/HolyQuran.iss`:
 ISCC.exe installer\HolyQuran.iss
 ```
 
-It produces `dist/HolyQuran-1.0.0-setup.exe`.
+It produces `dist/HolyQuran-1.0.1-setup.exe`.
 
 ## Testing
 
@@ -176,7 +177,7 @@ make test
 ./test-wine.sh
 ```
 
-Expected result: `232879 passed, 0 failed`. `./test-wine.sh` also launches the
+Expected result: `386813 passed, 0 failed`. `./test-wine.sh` also launches the
 application in Wine/Xvfb and writes `tests/out/app.png` and
 `tests/out/search.png`.
 

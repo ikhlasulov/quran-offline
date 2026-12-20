@@ -429,6 +429,18 @@ void testSanitizer() {
         CHECK(ch != 0xFD3E && ch != 0xFD3F && ch != 0xFDFA);
         CHECK(!(ch >= 0x06D6 && ch <= 0x06ED));
     }
+
+    // Transliteration must stay Latin: pause signs are omitted, not replaced
+    // with Arabic words.
+    const std::wstring translit =
+        L"Min Rabbihim \u06D6 Wa \u06DA All\u0101hu \u06DB F\u012Bhi";
+    CHECK(sanitizeTranslitText(translit)
+          == L"Min Rabbihim Wa All\u0101hu F\u012Bhi");
+    for (wchar_t ch : sanitizeTranslitText(translit)) {
+        CHECK(!(ch >= 0x0600 && ch <= 0x06FF));
+        CHECK(!(ch >= 0xFB50 && ch <= 0xFDFF));
+        CHECK(!(ch >= 0xFE70 && ch <= 0xFEFF));
+    }
 }
 
 void testRender(const QuranData &quran) {
@@ -646,6 +658,23 @@ void testRender(const QuranData &quran) {
                             L"\u043E\u0432\u0435\u043D\u0438\u0435 \u0410"
                             L"\u043B\u043B\u0430\u0445\u0430")
               != std::wstring::npos);
+
+    // Transliteration-only document has no Arabic-script characters at all.
+    RenderOptions onlyTranslit = options;
+    onlyTranslit.showArabic = false;
+    onlyTranslit.showTranslation = false;
+    onlyTranslit.showTranslit = true;
+    const RenderDocument onlyTranslitDoc =
+        buildRenderDocument(sura2, onlyTranslit);
+    for (wchar_t ch : onlyTranslitDoc.text) {
+        CHECK(!(ch >= 0x0600 && ch <= 0x06FF));
+        CHECK(!(ch >= 0xFB50 && ch <= 0xFDFF));
+        CHECK(!(ch >= 0xFE70 && ch <= 0xFEFF));
+    }
+    CHECK(onlyTranslitDoc.text.find(L"\u0635\u0644\u0649")
+          == std::wstring::npos);
+    CHECK(onlyTranslitDoc.text.find(L"\u0642\u0644\u0649")
+          == std::wstring::npos);
 
     // Query matching helper.
     const std::vector<std::wstring> query = {L"аллах"};
