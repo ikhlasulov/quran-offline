@@ -41,9 +41,10 @@ works without a network connection and does not collect any data.
 
 - **All 114 suras / 6,236 ayahs** embedded as zlib-compressed `RCDATA`
   resources; no external data files or network access.
-- **Lazy loading**: only the sura index is read at startup; a sura is
-  decompressed on demand, and only the enabled layers plus the selected
-  translation are loaded, keeping startup fast and memory usage low.
+- **Lazy loading**: only the sura index is read at startup; a sura is split
+  into 20-ayah chunks and only the first chunk plus the enabled layers and
+  selected translation are loaded initially. Further chunks are appended on
+  demand as you scroll, keeping startup fast and memory usage low.
 - **Four Russian texts**: Elmir Kuliev, Abu Adel, as-Saadi tafsir with linked
   footnotes `[n]`, and Ibn Kathir tafsir.
 - **Reading layers**: Arabic, translation and transliteration can be enabled
@@ -182,7 +183,7 @@ make test
 ./test-wine.sh
 ```
 
-Expected result: `390717 passed, 0 failed`. `./test-wine.sh` also launches the
+Expected result: `390876 passed, 0 failed`. `./test-wine.sh` also launches the
 application in Wine/Xvfb and writes `tests/out/app.png` and
 `tests/out/search.png`.
 

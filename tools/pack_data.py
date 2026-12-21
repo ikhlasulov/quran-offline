@@ -20,9 +20,9 @@ GEN = ROOT / "build" / "gen"
 
 ID_META = 4001
 ID_SEARCH_BASE = 4300
-ID_SURA_CORE_BASE = 5000
-ID_SURA_TRANS_BASE = 6000
-TRANS_SLOT = 200
+ID_CHUNK_BASE = 10000
+ID_CHUNK_STRIDE = 500
+AYAHS_PER_CHUNK = 20
 
 TRANSLATION_ORDER = ["kuliev", "abuadel", "saadi", "ibn"]
 
@@ -107,9 +107,13 @@ def main() -> int:
         f'{ID_META} RCDATA "build/gen/meta.json.z"',
     ]
 
+    for old_file in GEN.glob("sura_*.json.z"):
+        old_file.unlink()
+
     total_raw = 0
     total_packed = 0
     total_ayahs = 0
+    total_chunks = 0
     suras: list[dict] = []
     for number in range(1, 115):
         path = DATA / "suras" / f"{number:03d}.json"
@@ -124,56 +128,58 @@ def main() -> int:
         total_ayahs += len(ayahs)
         suras.append(sura)
 
-        # Split every sura into core (n + Arabic + transliteration) and one
-        # layer per translation. The application lazily loads only the layers
-        # required for the current view.
-        core = {
-            "number": number,
-            "ayahs": [
-                {
-                    "n": ayah["n"],
-                    "arabic": ayah.get("arabic", ""),
-                    "translit": ayah.get("translit", ""),
-                }
-                for ayah in ayahs
-            ],
-        }
-        core_bytes = json_bytes(core)
-        core_packed = zlib.compress(core_bytes, 9)
-        core_dst = GEN / f"sura_{number:03d}_core.json.z"
-        core_dst.write_bytes(core_packed)
-        total_raw += len(core_bytes)
-        total_packed += len(core_packed)
-        rc_lines.append(
-            f'{ID_SURA_CORE_BASE + number} RCDATA "build/gen/sura_{number:03d}_core.json.z"'
-        )
+        # Split every sura into small ayah chunks and each chunk into core
+        # (n + Arabic + transliteration) plus one layer per translation. The
+        # application lazily loads chunks and only the layers needed for the
+        # current view, so opening a long sura only reads the first few ayahs.
+        for chunk_index in range(0, len(ayahs), AYAHS_PER_CHUNK):
+            slice_ayahs = ayahs[chunk_index:chunk_index + AYAHS_PER_CHUNK]
+            chunk_global = total_chunks
+            total_chunks += 1
 
-        for layer_index, key in enumerate(TRANSLATION_ORDER):
-            if key == "saadi":
-                layer_ayahs = [
-                    {"n": ayah["n"], "saadi": ayah.get("saadi", {"parts": []})}
-                    for ayah in ayahs
-                ]
-            else:
-                layer_ayahs = [
-                    {"n": ayah["n"], key: ayah.get(key, "")}
-                    for ayah in ayahs
-                ]
-            layer = {"number": number, "ayahs": layer_ayahs}
-            layer_bytes = json_bytes(layer)
-            layer_packed = zlib.compress(layer_bytes, 9)
-            layer_dst = GEN / f"sura_{number:03d}_{key}.json.z"
-            layer_dst.write_bytes(layer_packed)
-            total_raw += len(layer_bytes)
-            total_packed += len(layer_packed)
-            resource_id = ID_SURA_TRANS_BASE + layer_index * TRANS_SLOT + number
+            core = {
+                "number": number,
+                "ayahs": [
+                    {
+                        "n": ayah["n"],
+                        "arabic": ayah.get("arabic", ""),
+                        "translit": ayah.get("translit", ""),
+                    }
+                    for ayah in slice_ayahs
+                ],
+            }
+            core_bytes = json_bytes(core)
+            core_packed = zlib.compress(core_bytes, 9)
+            core_dst = GEN / f"chunk_{chunk_global:04d}_core.json.z"
+            core_dst.write_bytes(core_packed)
+            total_raw += len(core_bytes)
+            total_packed += len(core_packed)
             rc_lines.append(
-                f'{resource_id} RCDATA "build/gen/sura_{number:03d}_{key}.json.z"'
+                f'{ID_CHUNK_BASE + chunk_global} RCDATA "build/gen/chunk_{chunk_global:04d}_core.json.z"'
             )
 
-        stale = GEN / f"sura_{number:03d}.json.z"
-        if stale.exists():
-            stale.unlink()
+            for layer_index, key in enumerate(TRANSLATION_ORDER):
+                if key == "saadi":
+                    layer_ayahs = [
+                        {"n": ayah["n"], "saadi": ayah.get("saadi", {"parts": []})}
+                        for ayah in slice_ayahs
+                    ]
+                else:
+                    layer_ayahs = [
+                        {"n": ayah["n"], key: ayah.get(key, "")}
+                        for ayah in slice_ayahs
+                    ]
+                layer = {"number": number, "ayahs": layer_ayahs}
+                layer_bytes = json_bytes(layer)
+                layer_packed = zlib.compress(layer_bytes, 9)
+                layer_dst = GEN / f"chunk_{chunk_global:04d}_{key}.json.z"
+                layer_dst.write_bytes(layer_packed)
+                total_raw += len(layer_bytes)
+                total_packed += len(layer_packed)
+                resource_id = ID_CHUNK_BASE + (layer_index + 1) * ID_CHUNK_STRIDE + chunk_global
+                rc_lines.append(
+                    f'{resource_id} RCDATA "build/gen/chunk_{chunk_global:04d}_{key}.json.z"'
+                )
     if total_ayahs != 6236:
         print(f"expected 6236 ayahs, got {total_ayahs}", file=sys.stderr)
         return 1
@@ -204,9 +210,9 @@ def main() -> int:
     ids_header = f"""// Generated by tools/pack_data.py. Do not edit.
 #pragma once
 #define IDR_DATA_QURAN_META {ID_META}
-#define IDR_DATA_SURA_CORE_BASE {ID_SURA_CORE_BASE}
-#define IDR_DATA_SURA_TRANS_BASE {ID_SURA_TRANS_BASE}
-#define IDR_DATA_SURA_TRANS_SLOT {TRANS_SLOT}
+#define IDR_DATA_CHUNK_BASE {ID_CHUNK_BASE}
+#define IDR_DATA_CHUNK_STRIDE {ID_CHUNK_STRIDE}
+#define IDR_DATA_AYAHS_PER_CHUNK {AYAHS_PER_CHUNK}
 #define IDR_DATA_SEARCH_BASE {ID_SEARCH_BASE}
 """
     (GEN / "data_ids.h").write_text(ids_header, encoding="utf-8")
@@ -215,6 +221,7 @@ def main() -> int:
         "generated": time.strftime("%Y-%m-%d %H:%M:%S"),
         "meta_packed_bytes": len(meta_packed),
         "suras": len(suras),
+        "chunks": total_chunks,
         "ayahs": total_ayahs,
         "include_ibn": args.include_ibn,
         "search": search_stats,

@@ -73,6 +73,8 @@ private:
                   const std::wstring &highlightQuery,
                   bool highlightBlock = false);
     void rerender(bool preservePosition);
+    bool appendNextSuraChunk();
+    void maybeLoadMoreAyahs();
     void showGotoDialog();
     void showSettingsDialog();
     void quickGoto();
@@ -165,6 +167,7 @@ private:
     bool m_viewTranslit = false;
     bool m_viewTranslation = false;
     std::string m_viewTranslationKey;
+    int m_loadedChunks = 0;
     RenderDocument m_document;
     bool m_hasSura = false;
     int m_currentSuraNumber = 0;

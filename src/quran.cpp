@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cwchar>
+#include <iterator>
 
 namespace {
 
@@ -209,6 +210,7 @@ std::vector<std::string> QuranData::translationKeys() {
 bool QuranData::loadMetaFromJson(const std::string &json, std::string *error) {
     m_translations.clear();
     m_suras.clear();
+    m_chunkStart.clear();
     std::string parseError;
     Json root = Json::parse(json, &parseError);
     if (!root.isObject()) {
@@ -230,6 +232,16 @@ bool QuranData::loadMetaFromJson(const std::string &json, std::string *error) {
     if (m_translations.size() != 4) {
         if (error) *error = "meta must contain 4 translations";
         return false;
+    }
+    m_chunkStart.assign(116, 0);
+    int totalChunks = 0;
+    for (size_t i = 0; i < m_suras.size(); ++i) {
+        const int number = static_cast<int>(i) + 1;
+        m_chunkStart[static_cast<size_t>(number)] = totalChunks;
+        int count = (m_suras[i].ayahCount + IDR_DATA_AYAHS_PER_CHUNK - 1)
+            / IDR_DATA_AYAHS_PER_CHUNK;
+        if (count < 1) count = 1;
+        totalChunks += count;
     }
     return true;
 }
@@ -310,6 +322,78 @@ bool QuranData::parseSuraJson(const std::string &json, Sura &out, std::string *e
     return out.number >= 1 && out.number <= 114 && !out.ayahs.empty();
 }
 
+int QuranData::chunkCount(int number) const {
+    if (number < 1 || number > 114 || m_chunkStart.size() < 116) return 0;
+    const SuraInfo *info = suraInfo(number);
+    if (!info || info->ayahCount <= 0) return 0;
+    int count = (info->ayahCount + IDR_DATA_AYAHS_PER_CHUNK - 1)
+        / IDR_DATA_AYAHS_PER_CHUNK;
+    return count < 1 ? 1 : count;
+}
+
+int QuranData::chunkForAyah(int number, int ayah) const {
+    const int count = chunkCount(number);
+    if (count <= 0) return 0;
+    const SuraInfo *info = suraInfo(number);
+    const int maxAyah = info && info->ayahCount > 0 ? info->ayahCount : 1;
+    const int clamped = ayah < 1 ? 1 : (ayah > maxAyah ? maxAyah : ayah);
+    const int index = (clamped - 1) / IDR_DATA_AYAHS_PER_CHUNK;
+    return index < 0 ? 0 : (index >= count ? count - 1 : index);
+}
+
+bool QuranData::loadSuraChunk(int number, int chunkIndex, bool arabic,
+                              bool translit, bool translation,
+                              const std::string &translationKey, Sura &out,
+                              std::string *error) const {
+    const int chunkTotal = chunkCount(number);
+    if (chunkTotal <= 0) {
+        if (error) *error = "sura number out of range";
+        return false;
+    }
+    if (chunkIndex < 0 || chunkIndex >= chunkTotal) {
+        if (error) *error = "sura chunk index out of range";
+        return false;
+    }
+    const int layerIndex = translationIndexForKey(translationKey);
+    if (translation && layerIndex < 0) {
+        if (error) *error = "unknown translation key";
+        return false;
+    }
+    if (m_filesMode) {
+        Sura full;
+        if (!loadSuraView(number, arabic, translit, translation,
+                          translationKey, full, error)) {
+            return false;
+        }
+        const int start = chunkIndex * IDR_DATA_AYAHS_PER_CHUNK;
+        const int end = std::min(static_cast<int>(full.ayahs.size()),
+                                 start + IDR_DATA_AYAHS_PER_CHUNK);
+        out = Sura{};
+        out.number = number;
+        if (start >= end) {
+            if (error) *error = "sura chunk is empty";
+            return false;
+        }
+        out.ayahs.reserve(static_cast<size_t>(end - start));
+        for (int i = start; i < end; ++i) {
+            out.ayahs.push_back(std::move(full.ayahs[static_cast<size_t>(i)]));
+        }
+        return true;
+    }
+    const int globalChunk = m_chunkStart[static_cast<size_t>(number)] + chunkIndex;
+    std::string json;
+    if (!loadZlibResource(m_module, IDR_DATA_CHUNK_BASE + globalChunk, json,
+                          error)) {
+        return false;
+    }
+    if (!parseSuraCoreJson(json, arabic, translit, out, error)) return false;
+    if (!translation) return true;
+    const int layerId = IDR_DATA_CHUNK_BASE
+        + (layerIndex + 1) * IDR_DATA_CHUNK_STRIDE + globalChunk;
+    if (!loadZlibResource(m_module, layerId, json, error)) return false;
+    return parseSuraLayerJson(json, translationKey, out, error);
+}
+
 bool QuranData::loadSuraView(int number, bool arabic, bool translit,
                              bool translation,
                              const std::string &translationKey, Sura &out,
@@ -350,16 +434,21 @@ bool QuranData::loadSuraView(int number, bool arabic, bool translit,
         }
         return true;
     }
-    if (!loadZlibResource(m_module, IDR_DATA_SURA_CORE_BASE + number, json,
-                          error)) {
-        return false;
+    (void)json;
+    out = Sura{};
+    out.number = number;
+    const int count = chunkCount(number);
+    for (int chunk = 0; chunk < count; ++chunk) {
+        Sura part;
+        if (!loadSuraChunk(number, chunk, arabic, translit, translation,
+                           translationKey, part, error)) {
+            return false;
+        }
+        out.ayahs.insert(out.ayahs.end(),
+                         std::make_move_iterator(part.ayahs.begin()),
+                         std::make_move_iterator(part.ayahs.end()));
     }
-    if (!parseSuraCoreJson(json, arabic, translit, out, error)) return false;
-    if (!translation) return true;
-    const int resourceId = IDR_DATA_SURA_TRANS_BASE
-        + layerIndex * IDR_DATA_SURA_TRANS_SLOT + number;
-    if (!loadZlibResource(m_module, resourceId, json, error)) return false;
-    return parseSuraLayerJson(json, translationKey, out, error);
+    return !out.ayahs.empty();
 }
 
 bool QuranData::loadSura(int number, Sura &out, std::string *error) const {
@@ -377,17 +466,33 @@ bool QuranData::loadSura(int number, Sura &out, std::string *error) const {
         }
         return parseSuraJson(json, out, error);
     }
-    if (!loadSuraView(number, true, true, true, kKeys[0], out, error)) {
-        return false;
+    out = Sura{};
+    out.number = number;
+    const int count = chunkCount(number);
+    for (int chunkIndex = 0; chunkIndex < count; ++chunkIndex) {
+        Sura part;
+        if (!loadSuraChunk(number, chunkIndex, true, true, false,
+                           std::string(), part, error)) {
+            return false;
+        }
+        const int globalChunk =
+            m_chunkStart[static_cast<size_t>(number)] + chunkIndex;
+        for (int index = 0; index < 4; ++index) {
+            std::string json;
+            const int resourceId = IDR_DATA_CHUNK_BASE
+                + (index + 1) * IDR_DATA_CHUNK_STRIDE + globalChunk;
+            if (!loadZlibResource(m_module, resourceId, json, error)) {
+                return false;
+            }
+            if (!parseSuraLayerJson(json, kKeys[index], part, error)) {
+                return false;
+            }
+        }
+        out.ayahs.insert(out.ayahs.end(),
+                         std::make_move_iterator(part.ayahs.begin()),
+                         std::make_move_iterator(part.ayahs.end()));
     }
-    for (int index = 1; index < 4; ++index) {
-        std::string json;
-        const int resourceId = IDR_DATA_SURA_TRANS_BASE
-            + index * IDR_DATA_SURA_TRANS_SLOT + number;
-        if (!loadZlibResource(m_module, resourceId, json, error)) return false;
-        if (!parseSuraLayerJson(json, kKeys[index], out, error)) return false;
-    }
-    return true;
+    return !out.ayahs.empty();
 }
 
 bool QuranData::loadSearchPackJson(int index, std::string &out,

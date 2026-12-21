@@ -47,8 +47,8 @@ $(BUILD)/miniz_%.o: src/third_party/miniz/%.c src/third_party/miniz/*.h | $(BUIL
 
 $(BUILD)/app.res: src/app.rc src/app.manifest src/resource.h $(GEN) \
 		src/assets/app.ico \
-		build/gen/meta.json.z build/gen/sura_001_core.json.z \
-		build/gen/sura_001_kuliev.json.z build/gen/search_0.json.z | $(BUILD)
+		build/gen/meta.json.z build/gen/chunk_0000_core.json.z \
+		build/gen/chunk_0000_kuliev.json.z build/gen/search_0.json.z | $(BUILD)
 	$(RC) -I src -I build/gen -i src/app.rc -O coff -o $@
 
 $(BUILD):

@@ -85,6 +85,11 @@ std::wstring sanitizeTranslitText(const std::wstring &text);
 RenderDocument buildRenderDocument(const Sura &sura, const RenderOptions &options);
 void applyDocumentToRichEdit(HWND richEdit, const RenderDocument &doc,
                              const RenderOptions &options);
+// Appends a chunk render document (with offsets starting at zero) to an
+// already accumulated document and to the existing RichEdit control.
+void appendRenderDocument(RenderDocument &doc, const RenderDocument &chunk);
+void appendDocumentToRichEdit(HWND richEdit, const RenderDocument &doc,
+                              const RenderOptions &options, int offset);
 
 // Centers the ayah block vertically in the visible RichEdit area.
 void scrollToAyah(HWND richEdit, const RenderDocument &doc, int ayah);

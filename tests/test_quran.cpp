@@ -333,6 +333,48 @@ void testLazySuraView(const QuranData &quran) {
     CHECK(!error.empty());
     CHECK(!quran.loadSuraView(0, true, true, true, "kuliev", view, &error));
     CHECK(!quran.loadSuraView(115, true, true, true, "kuliev", view, &error));
+
+    CHECK(quran.chunkCount(1) == 1);
+    CHECK(quran.chunkCount(2) == 15);
+    CHECK(quran.chunkCount(114) == 1);
+    CHECK(quran.chunkCount(0) == 0);
+    CHECK(quran.chunkForAyah(2, 1) == 0);
+    CHECK(quran.chunkForAyah(2, 20) == 0);
+    CHECK(quran.chunkForAyah(2, 21) == 1);
+    CHECK(quran.chunkForAyah(2, 286) == 14);
+    CHECK(quran.chunkForAyah(1, 7) == 0);
+    CHECK(quran.chunkForAyah(0, 1) == 0);
+
+    Sura chunk;
+    CHECK(quran.loadSuraChunk(2, 0, true, false, true, "kuliev", chunk,
+                              &error));
+    CHECK(chunk.number == 2 && chunk.ayahs.size() == 20);
+    if (!chunk.ayahs.empty()) {
+        CHECK(chunk.ayahs.front().n == 1);
+        CHECK(chunk.ayahs.back().n == 20);
+        CHECK(!chunk.ayahs.front().arabic.empty());
+        CHECK(chunk.ayahs.front().translit.empty());
+        CHECK(!chunk.ayahs.front().kuliev.empty());
+        CHECK(chunk.ayahs.front().saadi.empty());
+    }
+    CHECK(quran.loadSuraChunk(2, 14, false, true, false, "kuliev", chunk,
+                              &error));
+    CHECK(chunk.number == 2 && chunk.ayahs.size() == 6);
+    if (!chunk.ayahs.empty()) {
+        CHECK(chunk.ayahs.front().n == 281);
+        CHECK(chunk.ayahs.back().n == 286);
+        CHECK(chunk.ayahs.front().arabic.empty());
+        CHECK(!chunk.ayahs.front().translit.empty());
+        CHECK(chunk.ayahs.front().kuliev.empty());
+    }
+    CHECK(!quran.loadSuraChunk(2, 15, true, true, true, "kuliev", chunk,
+                               &error));
+    CHECK(!quran.loadSuraChunk(2, -1, true, true, true, "kuliev", chunk,
+                               &error));
+    CHECK(!quran.loadSuraChunk(0, 0, true, true, true, "kuliev", chunk,
+                               &error));
+    CHECK(!quran.loadSuraChunk(2, 0, true, true, true, "missing", chunk,
+                               &error));
 }
 
 void testSearch(const QuranData &quran) {
@@ -776,6 +818,35 @@ void testRender(const QuranData &quran) {
     CHECK(findQueryRangesWide(doc.text, firstRange ? firstRange->start : 0,
                               firstRange ? firstRange->end : 0, longWord)
               .empty());
+
+    // Incremental chunk documents concatenate to the same document as one
+    // built from the whole sura.
+    Sura part0, part1;
+    CHECK(quran.loadSuraChunk(2, 0, true, true, true, "kuliev", part0));
+    CHECK(quran.loadSuraChunk(2, 1, true, true, true, "kuliev", part1));
+    RenderOptions chunkOptions = options;
+    chunkOptions.wrapWidth = 0;
+    RenderDocument combined = buildRenderDocument(part0, chunkOptions);
+    const RenderDocument second = buildRenderDocument(part1, chunkOptions);
+    appendRenderDocument(combined, second);
+    Sura merged = part0;
+    merged.ayahs.insert(merged.ayahs.end(), part1.ayahs.begin(),
+                        part1.ayahs.end());
+    const RenderDocument whole = buildRenderDocument(merged, chunkOptions);
+    CHECK(combined.text == whole.text);
+    CHECK(combined.ayahs.size() == whole.ayahs.size());
+    CHECK(combined.paragraphs.size() == whole.paragraphs.size());
+    for (size_t i = 0;
+         i < combined.ayahs.size() && i < whole.ayahs.size(); ++i) {
+        CHECK(combined.ayahs[i].number == whole.ayahs[i].number);
+        CHECK(combined.ayahs[i].start == whole.ayahs[i].start);
+        CHECK(combined.ayahs[i].end == whole.ayahs[i].end);
+    }
+    CHECK(combined.rangeForAyah(21) != nullptr);
+    CHECK(combined.rangeForAyah(20) != nullptr);
+    CHECK(combined.rangeForAyah(41) == nullptr);
+    CHECK(combined.ayahAtPosition(0) == 1);
+    CHECK(combined.ayahAtPosition(combined.text.size() - 1) == 40);
 }
 
 }  // namespace

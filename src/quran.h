@@ -64,6 +64,12 @@ public:
     bool loadSuraView(int number, bool arabic, bool translit, bool translation,
                       const std::string &translationKey, Sura &out,
                       std::string *error = nullptr) const;
+    // Lazy chunk API: one sura is split into AYAHS_PER_CHUNK-ayah pieces.
+    int chunkCount(int number) const;
+    int chunkForAyah(int number, int ayah) const;
+    bool loadSuraChunk(int number, int chunkIndex, bool arabic, bool translit,
+                       bool translation, const std::string &translationKey,
+                       Sura &out, std::string *error = nullptr) const;
     bool loadSearchPackJson(int index, std::string &out,
                             std::string *error = nullptr) const;
 
@@ -82,4 +88,5 @@ private:
     HMODULE m_module = nullptr;
     std::vector<TranslationInfo> m_translations;
     std::vector<SuraInfo> m_suras;
+    std::vector<int> m_chunkStart;
 };

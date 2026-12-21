@@ -22,6 +22,7 @@ namespace {
 
 const wchar_t *const kWindowTitle = L"Священный Коран";
 const int kMaxDisplayedResults = 1000;
+const UINT kLazyLoadMessage = WM_APP + 41;
 
 const wchar_t *const kSearchHelpText =
     L"Несколько слов через пробел — найдутся все, в любом порядке.\r\n"
@@ -137,6 +138,20 @@ LRESULT CALLBACK enterSubclassProc(HWND hwnd, UINT message, WPARAM wParam,
     }
     if (message == WM_NCDESTROY) {
         RemoveWindowSubclass(hwnd, &enterSubclassProc, idSubClass);
+    }
+    return DefSubclassProc(hwnd, message, wParam, lParam);
+}
+
+// Asks the window to check whether more ayahs should be lazily loaded when
+// the reading control is scrolled or navigated with the keyboard.
+LRESULT CALLBACK readerSubclassProc(HWND hwnd, UINT message, WPARAM wParam,
+                                    LPARAM lParam, UINT_PTR idSubClass,
+                                    DWORD_PTR) {
+    if (message == WM_VSCROLL || message == WM_MOUSEWHEEL
+        || message == WM_KEYDOWN || message == WM_LBUTTONUP) {
+        PostMessageW(GetParent(hwnd), kLazyLoadMessage, 0, 0);
+    } else if (message == WM_NCDESTROY) {
+        RemoveWindowSubclass(hwnd, &readerSubclassProc, idSubClass);
     }
     return DefSubclassProc(hwnd, message, wParam, lParam);
 }
@@ -565,6 +580,7 @@ HWND MainWindow::createReaderWindow(const RECT &rect, bool visible) {
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_READER)), m_instance,
         nullptr);
     if (!reader) return nullptr;
+    SetWindowSubclass(reader, &readerSubclassProc, 2, 0);
     SendMessageW(reader, EM_EXLIMITTEXT, 0, 0x7FFFFFFE);
     SendMessageW(reader, EM_SETUNDOLIMIT, 0, 0);
     SendMessageW(reader, EM_SETEVENTMASK, 0, ENM_SELCHANGE);
@@ -1343,29 +1359,40 @@ void MainWindow::openSura(int number, int targetAyah,
     number = std::clamp(number, 1, 114);
     if (!m_quran) return;
     const RenderOptions options = renderOptions();
+    const SuraInfo *info = m_quran->suraInfo(number);
+    const int maxAyah = info && info->ayahCount > 0 ? info->ayahCount : 1;
+    targetAyah = std::clamp(targetAyah, 1, maxAyah);
+    const int targetChunk = m_quran->chunkForAyah(number, targetAyah);
     Sura sura;
-    std::string error;
-    if (!m_quran->loadSuraView(number, options.showArabic,
-                               options.showTranslit,
-                               options.showTranslation,
-                               options.translationKey, sura, &error)) {
-        const std::wstring message =
-            L"Не удалось загрузить суру " + std::to_wstring(number) + L".\n"
-            + (error.empty() ? std::wstring() : wide(error));
-        MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
-                    MB_OK | MB_ICONERROR);
-        return;
+    sura.number = number;
+    for (int chunkIndex = 0; chunkIndex <= targetChunk; ++chunkIndex) {
+        Sura part;
+        std::string error;
+        if (!m_quran->loadSuraChunk(number, chunkIndex, options.showArabic,
+                                    options.showTranslit,
+                                    options.showTranslation,
+                                    options.translationKey, part, &error)) {
+            const std::wstring message =
+                L"Не удалось загрузить суру " + std::to_wstring(number)
+                + L".\n"
+                + (error.empty() ? std::wstring() : wide(error));
+            MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+                        MB_OK | MB_ICONERROR);
+            return;
+        }
+        sura.ayahs.insert(sura.ayahs.end(),
+                          std::make_move_iterator(part.ayahs.begin()),
+                          std::make_move_iterator(part.ayahs.end()));
     }
     m_currentSura = std::move(sura);
     m_viewArabic = options.showArabic;
     m_viewTranslit = options.showTranslit;
     m_viewTranslation = options.showTranslation;
     m_viewTranslationKey = options.translationKey;
+    m_loadedChunks = targetChunk + 1;
     m_hasSura = true;
     m_currentSuraNumber = number;
-    const int maxAyah =
-        m_currentSura.ayahs.empty() ? 1 : m_currentSura.ayahs.back().n;
-    m_currentAyah = std::clamp(targetAyah, 1, maxAyah);
+    m_currentAyah = targetAyah;
 
     m_lastWrapWidth = options.wrapWidth;
     m_document = buildRenderDocument(m_currentSura, options);
@@ -1402,6 +1429,7 @@ void MainWindow::openSura(int number, int targetAyah,
     refreshWindowTitle();
     updateStatusBar();
     saveSettings();
+    PostMessageW(m_hwnd, kLazyLoadMessage, 0, 0);
 }
 
 void MainWindow::rerender(bool preservePosition) {
@@ -1414,18 +1442,27 @@ void MainWindow::rerender(bool preservePosition) {
             || options.showTranslation != m_viewTranslation
             || options.translationKey != m_viewTranslationKey)) {
         Sura sura;
-        std::string error;
-        if (!m_quran->loadSuraView(m_currentSuraNumber, options.showArabic,
-                                   options.showTranslit,
-                                   options.showTranslation,
-                                   options.translationKey, sura, &error)) {
-            const std::wstring message =
-                L"Не удалось загрузить суру "
-                + std::to_wstring(m_currentSuraNumber) + L".\n"
-                + (error.empty() ? std::wstring() : wide(error));
-            MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
-                        MB_OK | MB_ICONERROR);
-            return;
+        sura.number = m_currentSuraNumber;
+        for (int chunkIndex = 0; chunkIndex < m_loadedChunks; ++chunkIndex) {
+            Sura part;
+            std::string error;
+            if (!m_quran->loadSuraChunk(m_currentSuraNumber, chunkIndex,
+                                        options.showArabic,
+                                        options.showTranslit,
+                                        options.showTranslation,
+                                        options.translationKey, part,
+                                        &error)) {
+                const std::wstring message =
+                    L"Не удалось загрузить суру "
+                    + std::to_wstring(m_currentSuraNumber) + L".\n"
+                    + (error.empty() ? std::wstring() : wide(error));
+                MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+                            MB_OK | MB_ICONERROR);
+                return;
+            }
+            sura.ayahs.insert(sura.ayahs.end(),
+                              std::make_move_iterator(part.ayahs.begin()),
+                              std::make_move_iterator(part.ayahs.end()));
         }
         m_currentSura = std::move(sura);
         m_viewArabic = options.showArabic;
@@ -1447,6 +1484,55 @@ void MainWindow::rerender(bool preservePosition) {
     m_suppressSelection = false;
     updateStatusBar();
     saveSettings();
+}
+
+bool MainWindow::appendNextSuraChunk() {
+    if (!m_quran || !m_hasSura || !m_reader) return false;
+    const int totalChunks = m_quran->chunkCount(m_currentSuraNumber);
+    if (m_loadedChunks >= totalChunks) return false;
+    const RenderOptions options = renderOptions();
+    if (options.wrapWidth != m_lastWrapWidth) {
+        rerender(true);
+        return false;
+    }
+    Sura chunk;
+    std::string error;
+    if (!m_quran->loadSuraChunk(m_currentSuraNumber, m_loadedChunks,
+                                options.showArabic, options.showTranslit,
+                                options.showTranslation,
+                                options.translationKey, chunk, &error)) {
+        return false;
+    }
+    const int oldLength = static_cast<int>(m_document.text.size());
+    RenderDocument chunkDocument = buildRenderDocument(chunk, options);
+    appendDocumentToRichEdit(m_reader, chunkDocument, options, oldLength);
+    appendRenderDocument(m_document, chunkDocument);
+    m_currentSura.ayahs.insert(
+        m_currentSura.ayahs.end(),
+        std::make_move_iterator(chunk.ayahs.begin()),
+        std::make_move_iterator(chunk.ayahs.end()));
+    ++m_loadedChunks;
+    return true;
+}
+
+void MainWindow::maybeLoadMoreAyahs() {
+    if (!m_quran || !m_hasSura || !m_reader || m_tabIndex != 0) return;
+    const int totalChunks = m_quran->chunkCount(m_currentSuraNumber);
+    if (m_loadedChunks >= totalChunks) return;
+    SCROLLINFO info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    if (!GetScrollInfo(m_reader, SB_VERT, &info)) return;
+    if (info.nPage == 0 || info.nMax <= static_cast<int>(info.nPage)) {
+        if (appendNextSuraChunk()) {
+            PostMessageW(m_hwnd, kLazyLoadMessage, 0, 0);
+        }
+        return;
+    }
+    if (static_cast<int>(info.nPos) + static_cast<int>(info.nPage) + 3
+        >= info.nMax) {
+        appendNextSuraChunk();
+    }
 }
 
 void MainWindow::showGotoDialog() {
@@ -1864,6 +1950,9 @@ LRESULT MainWindow::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     }
     case WM_SIZE:
         onSize(LOWORD(lParam), HIWORD(lParam));
+        return 0;
+    case kLazyLoadMessage:
+        maybeLoadMoreAyahs();
         return 0;
     case WM_TIMER:
         if (wParam == 1) {
