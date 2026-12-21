@@ -161,6 +161,10 @@ private:
     int m_minTrackHeight = 560;
 
     Sura m_currentSura;
+    bool m_viewArabic = false;
+    bool m_viewTranslit = false;
+    bool m_viewTranslation = false;
+    std::string m_viewTranslationKey;
     RenderDocument m_document;
     bool m_hasSura = false;
     int m_currentSuraNumber = 0;

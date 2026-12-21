@@ -33,6 +33,103 @@ bool parseSuraInfo(const Json &item, SuraInfo &out) {
     return out.number >= 1 && out.number <= 114;
 }
 
+int translationIndexForKey(const std::string &key) {
+    for (int i = 0; i < 4; ++i) {
+        if (key == kKeys[i]) return i;
+    }
+    return -1;
+}
+
+void parseSaadiParts(const Json &partsJson, std::vector<SaadiPart> &out) {
+    out.clear();
+    if (!partsJson.isArray()) return;
+    out.reserve(partsJson.array().size());
+    for (const Json &partJson : partsJson.array()) {
+        if (!partJson.isObject()) continue;
+        SaadiPart part;
+        if (partJson.has("hint")) {
+            part.hint = true;
+            part.text = partJson.get("hint").asString();
+        } else {
+            part.hint = false;
+            part.text = partJson.get("text").asString();
+        }
+        if (!part.text.empty()) out.push_back(std::move(part));
+    }
+}
+
+bool parseSuraCoreJson(const std::string &json, bool includeArabic,
+                       bool includeTranslit, Sura &out, std::string *error) {
+    out = Sura{};
+    std::string parseError;
+    Json root = Json::parse(json, &parseError);
+    if (!root.isObject()) {
+        if (error) *error = parseError.empty() ? "sura JSON is not an object" : parseError;
+        return false;
+    }
+    out.number = root.get("number").asInt();
+    const Json &ayahs = root.get("ayahs");
+    if (!ayahs.isArray()) {
+        if (error) *error = "sura ayahs missing";
+        return false;
+    }
+    out.ayahs.reserve(ayahs.array().size());
+    for (const Json &item : ayahs.array()) {
+        if (!item.isObject()) continue;
+        Ayah ayah;
+        ayah.n = item.get("n").asInt();
+        if (includeArabic) ayah.arabic = item.get("arabic").asString();
+        if (includeTranslit) ayah.translit = item.get("translit").asString();
+        out.ayahs.push_back(std::move(ayah));
+    }
+    if (out.number < 1 || out.number > 114 || out.ayahs.empty()) {
+        if (error) *error = "sura core is incomplete";
+        return false;
+    }
+    return true;
+}
+
+bool parseSuraLayerJson(const std::string &json, const std::string &key,
+                        Sura &out, std::string *error) {
+    std::string parseError;
+    Json root = Json::parse(json, &parseError);
+    if (!root.isObject()) {
+        if (error) *error = parseError.empty() ? "sura layer JSON is not an object" : parseError;
+        return false;
+    }
+    if (root.get("number").asInt() != out.number) {
+        if (error) *error = "sura layer number mismatch";
+        return false;
+    }
+    const Json &ayahs = root.get("ayahs");
+    if (!ayahs.isArray() || ayahs.array().size() != out.ayahs.size()) {
+        if (error) *error = "sura layer ayahs mismatch";
+        return false;
+    }
+    const int layerIndex = translationIndexForKey(key);
+    if (layerIndex < 0) {
+        if (error) *error = "unknown translation layer";
+        return false;
+    }
+    for (size_t i = 0; i < out.ayahs.size(); ++i) {
+        const Json &item = ayahs.array()[i];
+        if (!item.isObject() || item.get("n").asInt() != out.ayahs[i].n) {
+            if (error) *error = "sura layer ayah order mismatch";
+            return false;
+        }
+        if (key == "saadi") {
+            parseSaadiParts(item.get("saadi").get("parts"), out.ayahs[i].saadi);
+        } else if (key == "kuliev") {
+            out.ayahs[i].kuliev = item.get("kuliev").asString();
+        } else if (key == "abuadel") {
+            out.ayahs[i].abuadel = item.get("abuadel").asString();
+        } else if (key == "ibn") {
+            out.ayahs[i].ibn = item.get("ibn").asString();
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 bool loadResourceBytes(HMODULE module, int resourceId, std::vector<unsigned char> &out) {
@@ -213,25 +310,84 @@ bool QuranData::parseSuraJson(const std::string &json, Sura &out, std::string *e
     return out.number >= 1 && out.number <= 114 && !out.ayahs.empty();
 }
 
+bool QuranData::loadSuraView(int number, bool arabic, bool translit,
+                             bool translation,
+                             const std::string &translationKey, Sura &out,
+                             std::string *error) const {
+    if (number < 1 || number > 114) {
+        if (error) *error = "sura number out of range";
+        return false;
+    }
+    const int layerIndex = translationIndexForKey(translationKey);
+    if (translation && layerIndex < 0) {
+        if (error) *error = "unknown translation key";
+        return false;
+    }
+    std::string json;
+    if (m_filesMode) {
+        wchar_t name[32];
+        std::swprintf(name, sizeof(name) / sizeof(name[0]),
+                      L"\\suras\\%03d.json", number);
+        if (!readFileUtf8(m_dataDir + name, json)) {
+            if (error) *error = "sura file not found";
+            return false;
+        }
+        if (!parseSuraJson(json, out, error)) return false;
+        for (Ayah &ayah : out.ayahs) {
+            if (!arabic) ayah.arabic.clear();
+            if (!translit) ayah.translit.clear();
+            if (!translation) {
+                ayah.kuliev.clear();
+                ayah.abuadel.clear();
+                ayah.ibn.clear();
+                ayah.saadi.clear();
+            } else {
+                if (translationKey != "kuliev") ayah.kuliev.clear();
+                if (translationKey != "abuadel") ayah.abuadel.clear();
+                if (translationKey != "saadi") ayah.saadi.clear();
+                if (translationKey != "ibn") ayah.ibn.clear();
+            }
+        }
+        return true;
+    }
+    if (!loadZlibResource(m_module, IDR_DATA_SURA_CORE_BASE + number, json,
+                          error)) {
+        return false;
+    }
+    if (!parseSuraCoreJson(json, arabic, translit, out, error)) return false;
+    if (!translation) return true;
+    const int resourceId = IDR_DATA_SURA_TRANS_BASE
+        + layerIndex * IDR_DATA_SURA_TRANS_SLOT + number;
+    if (!loadZlibResource(m_module, resourceId, json, error)) return false;
+    return parseSuraLayerJson(json, translationKey, out, error);
+}
+
 bool QuranData::loadSura(int number, Sura &out, std::string *error) const {
     if (number < 1 || number > 114) {
         if (error) *error = "sura number out of range";
         return false;
     }
-    std::string json;
     if (m_filesMode) {
+        std::string json;
         wchar_t name[32];
         std::swprintf(name, sizeof(name) / sizeof(name[0]), L"\\suras\\%03d.json", number);
         if (!readFileUtf8(m_dataDir + name, json)) {
             if (error) *error = "sura file not found";
             return false;
         }
-    } else {
-        if (!loadZlibResource(m_module, IDR_DATA_SURA_BASE + number, json, error)) {
-            return false;
-        }
+        return parseSuraJson(json, out, error);
     }
-    return parseSuraJson(json, out, error);
+    if (!loadSuraView(number, true, true, true, kKeys[0], out, error)) {
+        return false;
+    }
+    for (int index = 1; index < 4; ++index) {
+        std::string json;
+        const int resourceId = IDR_DATA_SURA_TRANS_BASE
+            + index * IDR_DATA_SURA_TRANS_SLOT + number;
+        if (!loadZlibResource(m_module, resourceId, json, error)) return false;
+        if (!parseSuraLayerJson(json, kKeys[index], out, error)) return false;
+    }
+    return true;
 }
 
 bool QuranData::loadSearchPackJson(int index, std::string &out,

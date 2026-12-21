@@ -283,6 +283,58 @@ void testQuranData(const QuranData &quran) {
     (void)previous;
 }
 
+void testLazySuraView(const QuranData &quran) {
+    Sura view;
+    std::string error;
+
+    CHECK(quran.loadSuraView(2, true, false, true, "kuliev", view, &error));
+    CHECK(view.number == 2 && view.ayahs.size() == 286);
+    if (!view.ayahs.empty()) {
+        CHECK(!view.ayahs[0].arabic.empty());
+        CHECK(view.ayahs[0].translit.empty());
+        CHECK(!view.ayahs[0].kuliev.empty());
+        CHECK(view.ayahs[0].abuadel.empty());
+        CHECK(view.ayahs[0].saadi.empty());
+        CHECK(view.ayahs[0].ibn.empty());
+    }
+
+    CHECK(quran.loadSuraView(2, false, true, true, "saadi", view, &error));
+    CHECK(view.number == 2 && view.ayahs.size() == 286);
+    if (!view.ayahs.empty()) {
+        CHECK(view.ayahs[0].arabic.empty());
+        CHECK(!view.ayahs[0].translit.empty());
+        CHECK(view.ayahs[0].kuliev.empty());
+        CHECK(view.ayahs[0].abuadel.empty());
+        CHECK(view.ayahs[0].ibn.empty());
+        CHECK(!view.ayahs[0].saadi.empty());
+    }
+
+    CHECK(quran.loadSuraView(2, false, false, true, "ibn", view, &error));
+    CHECK(view.ayahs.size() == 286);
+    if (!view.ayahs.empty()) {
+        CHECK(view.ayahs[0].arabic.empty());
+        CHECK(view.ayahs[0].translit.empty());
+        CHECK(!view.ayahs[0].ibn.empty());
+        CHECK(view.ayahs[0].kuliev.empty());
+        CHECK(view.ayahs[0].saadi.empty());
+        CHECK(view.ayahs[0].n == 1);
+    }
+
+    CHECK(quran.loadSuraView(1, false, false, false, "kuliev", view, &error));
+    CHECK(view.number == 1 && view.ayahs.size() == 7);
+    if (!view.ayahs.empty()) {
+        CHECK(view.ayahs[0].n == 1);
+        CHECK(view.ayahs[0].arabic.empty());
+        CHECK(view.ayahs[0].translit.empty());
+        CHECK(view.ayahs[0].kuliev.empty());
+    }
+
+    CHECK(!quran.loadSuraView(2, true, true, true, "missing", view, &error));
+    CHECK(!error.empty());
+    CHECK(!quran.loadSuraView(0, true, true, true, "kuliev", view, &error));
+    CHECK(!quran.loadSuraView(115, true, true, true, "kuliev", view, &error));
+}
+
 void testSearch(const QuranData &quran) {
     CHECK(normalizeSearchUtf8("Ёлка") == "елка");
     CHECK(normalizeSearchUtf8("ПРИВЕТ") == "привет");
@@ -738,6 +790,7 @@ int main() {
     CHECK(loaded);
     if (loaded) {
         testQuranData(quran);
+        testLazySuraView(quran);
         testSearch(quran);
         testSanitizer();
         testRender(quran);

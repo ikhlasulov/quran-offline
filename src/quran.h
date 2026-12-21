@@ -60,6 +60,10 @@ public:
     bool loadMetaFromJson(const std::string &json, std::string *error = nullptr);
 
     bool loadSura(int number, Sura &out, std::string *error = nullptr) const;
+    // Load only the layers needed by the current view (core + one translation).
+    bool loadSuraView(int number, bool arabic, bool translit, bool translation,
+                      const std::string &translationKey, Sura &out,
+                      std::string *error = nullptr) const;
     bool loadSearchPackJson(int index, std::string &out,
                             std::string *error = nullptr) const;
 

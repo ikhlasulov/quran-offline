@@ -1342,9 +1342,13 @@ void MainWindow::openSura(int number, int targetAyah,
                           bool highlightBlock) {
     number = std::clamp(number, 1, 114);
     if (!m_quran) return;
+    const RenderOptions options = renderOptions();
     Sura sura;
     std::string error;
-    if (!m_quran->loadSura(number, sura, &error)) {
+    if (!m_quran->loadSuraView(number, options.showArabic,
+                               options.showTranslit,
+                               options.showTranslation,
+                               options.translationKey, sura, &error)) {
         const std::wstring message =
             L"Не удалось загрузить суру " + std::to_wstring(number) + L".\n"
             + (error.empty() ? std::wstring() : wide(error));
@@ -1353,13 +1357,16 @@ void MainWindow::openSura(int number, int targetAyah,
         return;
     }
     m_currentSura = std::move(sura);
+    m_viewArabic = options.showArabic;
+    m_viewTranslit = options.showTranslit;
+    m_viewTranslation = options.showTranslation;
+    m_viewTranslationKey = options.translationKey;
     m_hasSura = true;
     m_currentSuraNumber = number;
     const int maxAyah =
         m_currentSura.ayahs.empty() ? 1 : m_currentSura.ayahs.back().n;
     m_currentAyah = std::clamp(targetAyah, 1, maxAyah);
 
-    const RenderOptions options = renderOptions();
     m_lastWrapWidth = options.wrapWidth;
     m_document = buildRenderDocument(m_currentSura, options);
     m_highlightAyah = 0;
@@ -1401,6 +1408,31 @@ void MainWindow::rerender(bool preservePosition) {
     if (!m_hasSura) return;
     const int keepAyah = preservePosition ? std::max(1, m_currentAyah) : 1;
     const RenderOptions options = renderOptions();
+    if (m_quran
+        && (options.showArabic != m_viewArabic
+            || options.showTranslit != m_viewTranslit
+            || options.showTranslation != m_viewTranslation
+            || options.translationKey != m_viewTranslationKey)) {
+        Sura sura;
+        std::string error;
+        if (!m_quran->loadSuraView(m_currentSuraNumber, options.showArabic,
+                                   options.showTranslit,
+                                   options.showTranslation,
+                                   options.translationKey, sura, &error)) {
+            const std::wstring message =
+                L"Не удалось загрузить суру "
+                + std::to_wstring(m_currentSuraNumber) + L".\n"
+                + (error.empty() ? std::wstring() : wide(error));
+            MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+                        MB_OK | MB_ICONERROR);
+            return;
+        }
+        m_currentSura = std::move(sura);
+        m_viewArabic = options.showArabic;
+        m_viewTranslit = options.showTranslit;
+        m_viewTranslation = options.showTranslation;
+        m_viewTranslationKey = options.translationKey;
+    }
     m_lastWrapWidth = options.wrapWidth;
     m_document = buildRenderDocument(m_currentSura, options);
     m_currentAyah = keepAyah;
