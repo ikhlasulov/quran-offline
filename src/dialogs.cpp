@@ -470,7 +470,7 @@ INT_PTR CALLBACK aboutProc(HWND dlg, UINT message, WPARAM wParam,
             }
         }
         const wchar_t *text =
-            L"Версия " L"1.0" L"\r\n\r\n"
+            L"Версия 1.0.3\r\n\r\n"
             L"Офлайн-читалка Священного Корана на русском языке.\r\n\r\n"
             L"Источник текстов: quran-online.ru — арабский оригинал, "
             L"транслитерация, переводы Эльмира Кулиева и Абу Аделя, "
