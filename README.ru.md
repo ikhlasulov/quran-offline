@@ -99,7 +99,7 @@ Windows XP–11, следует системной теме, цветам и ш�
 
 ### Установщик
 
-Скачайте `HolyQuran-1.0.3-setup.exe` со страницы
+Скачайте `HolyQuran-1.0.4-setup.exe` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) и запустите.
 Стандартный мастер установит приложение для всех пользователей:
 
@@ -113,12 +113,12 @@ Windows XP–11, следует системной теме, цветам и ш�
 
 ### Portable-архив
 
-Скачайте `HolyQuran-1.0.3-win32.zip` со страницы
+Скачайте `HolyQuran-1.0.4-win32.zip` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), распакуйте в
 любую папку и запустите `HolyQuran.exe`:
 
 ```text
-HolyQuran-1.0.3-win32\
+HolyQuran-1.0.4-win32\
   HolyQuran.exe
   LICENSE
   THIRD_PARTY.md
@@ -174,7 +174,7 @@ build/test_quran.exe    — консольный тест ядра
 ISCC.exe installer\HolyQuran.iss
 ```
 
-Он создаёт `dist/HolyQuran-1.0.3-setup.exe`.
+Он создаёт `dist/HolyQuran-1.0.4-setup.exe`.
 
 ## Тесты
 
