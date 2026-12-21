@@ -21,8 +21,9 @@ struct SearchJob;
 
 // Main window built exclusively from standard Windows controls. See
 // IMPORTANT.md: no owner-drawn controls, custom colours or custom icons.
-// The reading and search pages follow a sidebar + content layout: a narrow
-// left column with grouped navigation/options and a wide main area.
+// The reading tab follows a classic Windows Help layout: a navigation sidebar
+// on the left (suras) and the document on the right; the search tab is a
+// full-width query/scope/results page with a standard SysLink empty state.
 class MainWindow {
 public:
     MainWindow(HINSTANCE instance, AppSettings *settings, QuranData *quran,
@@ -35,6 +36,8 @@ public:
     HWND hwnd() const { return m_hwnd; }
 
 private:
+    enum class SearchState { Idle, Running, Found, Empty };
+
     static LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wParam,
                                        LPARAM lParam);
 
@@ -56,8 +59,11 @@ private:
     void updateReadingColumns();
     void updateSearchColumns();
     void updateTabVisibility();
+    void updateSearchVisibility();
+    void setSearchState(SearchState state);
     void showTab(int index, bool focusTab);
     void updateMenuChecks();
+    void updateMenuState();
     void updateReadingCombos();
     void updateStatusBar();
     void refreshWindowTitle();
@@ -79,7 +85,6 @@ private:
     void maybeLoadMoreAyahs();
     void showGotoDialog();
     void showSettingsDialog();
-    void quickGoto();
     void openRandomAyah();
     void runSearchExample(const wchar_t *query);
     void doSearch();
@@ -106,21 +111,15 @@ private:
     HMENU m_menu = nullptr;
     HWND m_hwnd = nullptr;
     HWND m_tab = nullptr;
-    HWND m_pagePanel = nullptr;
+    HWND m_tabBack = nullptr;
     HWND m_status = nullptr;
 
     // Reading tab: sidebar.
-    HWND m_grpSuras = nullptr;
-    HWND m_ruleSuras = nullptr;
+    HWND m_suraHeading = nullptr;
+    HWND m_filterLabel = nullptr;
     HWND m_suraFilterEdit = nullptr;
     HWND m_suraCount = nullptr;
     HWND m_suraList = nullptr;
-    HWND m_grpQuick = nullptr;
-    HWND m_ruleQuick = nullptr;
-    HWND m_quickSura = nullptr;
-    HWND m_quickColon = nullptr;
-    HWND m_quickAyah = nullptr;
-    HWND m_quickGo = nullptr;
 
     // Reading tab: main area.
     HWND m_suraTitle = nullptr;
@@ -129,35 +128,21 @@ private:
     HWND m_btnNextSura = nullptr;
     HWND m_lblTranslation = nullptr;
     HWND m_comboTranslation = nullptr;
-    HWND m_lblLayers = nullptr;
-    HWND m_chkArabic = nullptr;
-    HWND m_chkTranslation = nullptr;
-    HWND m_chkTranslit = nullptr;
-    HWND m_readSeparator = nullptr;
     HWND m_reader = nullptr;
 
-    // Search tab: sidebar.
-    HWND m_grpSearchSource = nullptr;
-    HWND m_ruleSearchSource = nullptr;
-    HWND m_lblSearchTranslation = nullptr;
-    HWND m_searchTranslation = nullptr;
-    HWND m_grpSearchHow = nullptr;
-    HWND m_ruleSearchHow = nullptr;
-    HWND m_searchHelp = nullptr;
-    HWND m_grpSearchExamples = nullptr;
-    HWND m_ruleSearchExamples = nullptr;
-    HWND m_exampleButtons[3] = {nullptr, nullptr, nullptr};
-
-    // Search tab: main area.
+    // Search tab: one full-width column.
     HWND m_lblQuery = nullptr;
     HWND m_searchEdit = nullptr;
     HWND m_searchButton = nullptr;
-    HWND m_searchCount = nullptr;
+    HWND m_searchScopeLabel = nullptr;
+    HWND m_searchTranslation = nullptr;
+    HWND m_searchHint = nullptr;
+    HWND m_searchEmpty = nullptr;
+    HWND m_searchExamplesLink = nullptr;
     HWND m_searchList = nullptr;
 
     HFONT m_font = nullptr;
     HFONT m_boldFont = nullptr;
-    HFONT m_titleFont = nullptr;
     std::wstring m_systemFace = L"Segoe UI";
     bool m_richEditReady = false;
 
@@ -165,7 +150,7 @@ private:
     int m_tabIndex = 0;
     int m_lastWrapWidth = 0;
     int m_minTrackWidth = 720;
-    int m_minTrackHeight = 560;
+    int m_minTrackHeight = 500;
 
     Sura m_currentSura;
     bool m_viewArabic = false;
@@ -187,6 +172,7 @@ private:
     std::vector<int> m_visibleSuras;
     std::mt19937 m_rng;
 
+    SearchState m_searchState = SearchState::Idle;
     std::wstring m_lastSearchQuery;
     std::string m_lastSearchQueryUtf8;
     std::vector<SearchResult> m_searchResults;

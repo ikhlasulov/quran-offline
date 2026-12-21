@@ -57,21 +57,27 @@ works without a network connection and does not collect any data.
   readable equivalents in Arabic text; in transliteration pause signs are
   omitted so the Latin line stays clean. The salawat sign is shown as «мир ему
   и благословение Аллаха».
-- **Navigation sidebar**: sura filter by number or name with a live count,
-  quick sura/ayah jump, random ayah, previous/next sura buttons and example
-  search queries — all built from standard system controls.
+- **Navigation sidebar**: `Суры` heading, sura filter by number or name with
+  a live `Показано: N из M` counter and a two-column sura list (number,
+  title); the reading pane has the sura header with previous/next buttons,
+  translation selector and rich-text reader. Quick jump lives in the menu
+  (`Правка → Перейти к аяту…`, `Ctrl+G`).
 - **Search** across one translation or all four: case-insensitive, `ё` = `е`,
   multiple words combined with AND in any order. Snippets (±40 characters)
   show the match in `«…»`. Double-clicking or pressing Enter on a result opens
   the ayah in the reader and highlights every query word using the system
-  highlight colours.
+  highlight colours. Before the first search the results area shows a short
+  hint and a standard `SysLink` with three clickable query examples; the
+  result count is shown only in the status bar.
 - **Go to ayah** (`Ctrl+G`) with sura list and ayah range validation.
 - **Settings** and the last reading position are saved atomically to
   `%APPDATA%\HolyQuran\settings.json`. The environment variable
   `HOLY_QURAN_DATA_DIR` overrides the directory for portable or test runs.
-- **Native interface**: menu, text buttons, `SysTabControl32`,
-  `SysListView32`, status bar and resource dialogs. System colours, system font
-  and system theme are used; there is no custom drawing, owner-draw controls or
+- **Native interface**: menu, `SysTabControl32` on the dialog face colour,
+  `SysListView32`, `SysLink`, RichEdit, status bar and resource dialogs
+  (including a read-only `EDIT` in “About translations”). System colours,
+  system font and system theme are used; there are no button bars under the
+  menu, no white page panels, no custom drawing, owner-draw controls or
   HTML/WebView engine.
 - **Privacy**: no telemetry, no account and no network access.
 
@@ -137,7 +143,7 @@ Settings are stored in `%APPDATA%\HolyQuran`. Override the folder with the
 | `Ctrl+F` | Show the Search tab and focus the query field |
 | `F1` | About the program |
 | `Tab` / `Shift+Tab` | Move focus between controls |
-| `Enter` | In the query field: start search; in the sura filter or quick-jump fields: open the first match / entered ayah; in the results list: open the selected result |
+| `Enter` | In the query field: start search; in the sura filter: open the first match; in the results list: open the selected result; on a `SysLink` example: run that example search |
 | Double-click | Open a search result or a sura |
 
 ## Building from source
@@ -184,8 +190,10 @@ make test
 ```
 
 Expected result: `390890 passed, 0 failed`. `./test-wine.sh` also launches the
-application in Wine/Xvfb and writes `tests/out/app.png` and
-`tests/out/search.png`.
+application in Wine/Xvfb (with the classic Wine appearance: winecfg → Desktop
+Integration → No Theme) and writes `tests/out/` screenshots: reading, search
+empty state, search results, no results, highlight, settings, go-to, about
+translations, about and the as-Saadi view.
 
 ## Data
 
