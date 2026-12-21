@@ -1,4 +1,4 @@
-#include "../src/json.h"
+#include "json.h"
 #include "../src/quran.h"
 #include "../src/render.h"
 #include "../src/search.h"
@@ -388,6 +388,9 @@ void testSearch(const QuranData &quran) {
         queryWordsUtf8("  Привет   МИР привет ");
     CHECK(words.size() == 2);
     CHECK(words[0] == "привет" && words[1] == "мир");
+    const std::vector<std::string> punct = queryWordsUtf8("Аллах, милость!");
+    CHECK(punct.size() == 2);
+    CHECK(punct[0] == "аллах" && punct[1] == "милость");
     const std::vector<std::wstring> wwords =
         queryWordsWide(L"  Аллах\tМилостивый аллах ");
     CHECK(wwords.size() == 2);
@@ -402,6 +405,7 @@ void testSearch(const QuranData &quran) {
     std::string error;
     CHECK(engine.search("Аллах", 0, kulievAll, &error));
     CHECK(!kulievAll.empty());
+    CHECK(kulievAll.size() == 1899);
     CHECK(engine.isLoaded(0));
     CHECK(!engine.isLoaded(1));
     CHECK(!engine.packText(0).empty());
@@ -851,8 +855,33 @@ void testRender(const QuranData &quran) {
 
 }  // namespace
 
+void testStrictJson() {
+    std::string error;
+    CHECK(Json::parse("01", &error).isNull());
+    CHECK(Json::parse("1.", &error).isNull());
+    CHECK(Json::parse("0x10", &error).isNull());
+    CHECK(Json::parse("1e999", &error).isNull());
+    CHECK(Json::parse("\"\\uD800\"", &error).isNull());
+    CHECK(Json::parse("\"\\uDC00\"", &error).isNull());
+    Json big = Json::parse("1e20", &error);
+    CHECK(big.asInt(7) == 7);
+    CHECK(big.asInt64(9) == 9);
+    const std::wstring path = [] {
+        wchar_t dir[MAX_PATH];
+        DWORD n = GetTempPathW(MAX_PATH, dir);
+        return std::wstring(dir, n) + L"holy-quran-strict.tmp";
+    }();
+    std::wstring writeError;
+    CHECK(writeFileAtomicUtf8(path, "data", &writeError));
+    std::string round;
+    CHECK(readFileUtf8(path, round));
+    CHECK(round == "data");
+    DeleteFileW(path.c_str());
+}
+
 int main() {
     std::printf("Holy Quran core tests\n");
+    testStrictJson();
     testUtilAndJson();
     testSettings();
 

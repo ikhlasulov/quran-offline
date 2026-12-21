@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -29,11 +31,14 @@ public:
     void setData(const QuranData *data);
     void clearCache();
     bool isLoaded(int index) const;
-    bool loadPack(int index, std::string *error = nullptr);
+    bool loadPack(int index, std::string *error = nullptr,
+                  const std::atomic<bool> *cancel = nullptr);
 
     // translationIndex: 0..3 for one translation, -1 for all translations.
     bool search(const std::string &query, int translationIndex,
-                std::vector<SearchResult> &out, std::string *error = nullptr);
+                std::vector<SearchResult> &out, std::string *error = nullptr,
+                const std::atomic<bool> *cancel = nullptr,
+                const std::function<void(int, int)> &progress = {});
 
     const std::string &packText(int index) const;
 

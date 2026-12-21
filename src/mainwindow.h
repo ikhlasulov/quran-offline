@@ -2,6 +2,8 @@
 
 #include <random>
 #include <string>
+
+struct SearchJob;
 #include <utility>
 #include <vector>
 
@@ -81,6 +83,9 @@ private:
     void openRandomAyah();
     void runSearchExample(const wchar_t *query);
     void doSearch();
+    void cancelSearch();
+    void finishSearch(SearchJob *job);
+    static DWORD WINAPI searchThreadProc(LPVOID param);
     void activateSearchResult(int row);
     void updateAyahFromCaret();
 
@@ -185,4 +190,8 @@ private:
     std::wstring m_lastSearchQuery;
     std::string m_lastSearchQueryUtf8;
     std::vector<SearchResult> m_searchResults;
+    std::wstring m_searchDispText[4];
+    SearchJob *m_searchJob = nullptr;
+    HANDLE m_searchThread = nullptr;
+    bool m_hasVirtualSearchList = false;
 };

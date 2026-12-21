@@ -58,8 +58,12 @@ def build_search_pack(key: str, suras: list[dict]) -> dict:
                 text = ayah.get(key, "")
                 if text:
                     segments.append((text, False))
-            for text, is_hint in segments:
+            for segment_index, (text, is_hint) in enumerate(segments):
                 data = text.encode("utf-8")
+                # Keep segments of one ayah separated so a search phrase cannot
+                # be glued together across a part boundary.
+                if key == "saadi" and segment_index > 0:
+                    data = b"\n" + data
                 rec = {
                     "sura": number,
                     "ayah": n,
