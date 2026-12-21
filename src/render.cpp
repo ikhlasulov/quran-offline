@@ -156,11 +156,15 @@ PARAFORMAT2 makeParagraphFormat(ParagraphKind kind, bool lastInAyah,
         pf.dySpaceAfter = 40;
         break;
     case ParagraphKind::Arabic:
+        pf.dwMask |= PFM_RTLPARA;
+        pf.wEffects |= PFE_RTLPARA;
         pf.wAlignment = PFA_RIGHT;
         pf.dxRightIndent = 180;
         pf.dySpaceAfter = 260;
         break;
     case ParagraphKind::ArabicWrap:
+        pf.dwMask |= PFM_RTLPARA;
+        pf.wEffects |= PFE_RTLPARA;
         pf.wAlignment = PFA_RIGHT;
         pf.dxRightIndent = 180;
         pf.dySpaceAfter = std::max<LONG>(80, arabicSize * 5);
@@ -188,7 +192,8 @@ PARAFORMAT2 makeParagraphFormat(ParagraphKind kind, bool lastInAyah,
 }
 
 bool sameParagraphFormat(const PARAFORMAT2 &a, const PARAFORMAT2 &b) {
-    return a.wAlignment == b.wAlignment && a.dxStartIndent == b.dxStartIndent
+    return a.wAlignment == b.wAlignment && a.wEffects == b.wEffects
+        && a.dxStartIndent == b.dxStartIndent
         && a.dxRightIndent == b.dxRightIndent
         && a.dySpaceBefore == b.dySpaceBefore
         && a.dySpaceAfter == b.dySpaceAfter;
@@ -201,6 +206,113 @@ void selectRange(HWND edit, int start, int end) {
 
 void enableRichEditBackground(HWND edit) {
     SendMessageW(edit, EM_SETBKGNDCOLOR, 0, GetSysColor(COLOR_WINDOW));
+}
+
+const wchar_t kSalawatRu[] =
+    L"\u043C\u0438\u0440 \u0435\u043C\u0443 \u0438 "
+    L"\u0431\u043B\u0430\u0433\u043E\u0441\u043B\u043E"
+    L"\u0432\u0435\u043D\u0438\u0435 \u0410\u043B\u043B"
+    L"\u0430\u0445\u0430";
+
+bool isOpenBeforeSalawat(wchar_t ch) {
+    const std::wstring opens = L"([{\u00AB\u2039\u201E\u201C\"'\u2014\u2013-:;";
+    return opens.find(ch) != std::wstring::npos;
+}
+
+bool isCloseAfterSalawat(wchar_t ch) {
+    const std::wstring closes =
+        L".,;:!?\u2026)]}\u00BB\u203A\u201D\"'\u2014\u2013-"
+        L"([{\u00AB\u2039\u201E\u201C";
+    return closes.find(ch) != std::wstring::npos;
+}
+
+bool isOpeningAfterSalawat(wchar_t ch) {
+    const std::wstring opens = L"([{\u00AB\u2039\u201E\u201C";
+    return opens.find(ch) != std::wstring::npos;
+}
+
+bool isTightPunctuation(wchar_t ch) {
+    const std::wstring tight = L".,;:!?\u2026)]}\u00BB\u203A\u201D\"'";
+    return tight.find(ch) != std::wstring::npos;
+}
+
+bool isSalawatSpace(wchar_t ch) {
+    return ch == L' ' || ch == L'\t';
+}
+
+std::wstring applySalawatPunctuationLine(const std::wstring &text) {
+    const wchar_t token = L'\x01';
+    if (text.find(token) == std::wstring::npos) return text;
+    std::vector<std::wstring> segments;
+    size_t start = 0;
+    while (true) {
+        const size_t hit = text.find(token, start);
+        if (hit == std::wstring::npos) {
+            segments.push_back(text.substr(start));
+            break;
+        }
+        segments.push_back(text.substr(start, hit - start));
+        start = hit + 1;
+    }
+    std::wstring out = segments[0];
+    for (size_t i = 1; i < segments.size(); ++i) {
+        const std::wstring &seg = segments[i];
+        size_t leftLen = out.size();
+        while (leftLen > 0 && isSalawatSpace(out[leftLen - 1])) --leftLen;
+        const std::wstring left = out.substr(0, leftLen);
+        const wchar_t prev = left.empty() ? L'\0' : left.back();
+        size_t rs = 0;
+        while (rs < seg.size() && isSalawatSpace(seg[rs])) ++rs;
+        const wchar_t nxt = rs < seg.size() ? seg[rs] : L'\0';
+        const bool addLead =
+            prev != L'\0' && prev != L',' && !isOpenBeforeSalawat(prev);
+        const bool addTrail =
+            nxt != L'\0' && nxt != L',' && !isCloseAfterSalawat(nxt);
+        if (addLead) {
+            out = left + L", ";
+        } else if (prev == L','
+                   || (prev != L'\0' && !isOpenBeforeSalawat(prev))) {
+            out = left + L" ";
+        } else {
+            out = left;
+        }
+        out += kSalawatRu;
+        if (addTrail) {
+            out.push_back(L',');
+            if (!seg.empty() && !isSalawatSpace(seg[0])) out.push_back(L' ');
+            out += seg;
+        } else if (isTightPunctuation(nxt)) {
+            size_t ts = 0;
+            while (ts < seg.size() && isSalawatSpace(seg[ts])) ++ts;
+            out += seg.substr(ts);
+        } else if (isOpeningAfterSalawat(nxt) && !seg.empty()
+                   && !isSalawatSpace(seg[0])) {
+            out.push_back(L' ');
+            out += seg;
+        } else {
+            out += seg;
+        }
+    }
+    return out;
+}
+
+std::wstring applySalawatPunctuation(const std::wstring &text) {
+    const wchar_t token = L'\x01';
+    if (text.find(token) == std::wstring::npos) return text;
+    std::wstring result;
+    size_t lineStart = 0;
+    while (lineStart <= text.size()) {
+        size_t end = lineStart;
+        while (end < text.size() && text[end] != L'\n' && text[end] != L'\r') {
+            ++end;
+        }
+        result += applySalawatPunctuationLine(
+            text.substr(lineStart, end - lineStart));
+        if (end >= text.size()) break;
+        result.push_back(text[end]);
+        lineStart = end + 1;
+    }
+    return result;
 }
 
 }  // namespace
@@ -221,15 +333,12 @@ std::wstring sanitizeDisplayText(const std::wstring &text) {
         case 0xFD3E: out += L"("; break;
         case 0xFD3F: out += L")"; break;
         case 0xFDFA:
-            out += L"\u043C\u0438\u0440 \u0435\u043C\u0443 \u0438 "
-                   L"\u0431\u043B\u0430\u0433\u043E\u0441\u043B\u043E"
-                   L"\u0432\u0435\u043D\u0438\u0435 \u0410\u043B\u043B"
-                   L"\u0430\u0445\u0430";
+            out.push_back(L'\x01');
             break;
         default: out.push_back(ch); break;
         }
     }
-    return out;
+    return applySalawatPunctuation(out);
 }
 
 std::wstring sanitizeTranslitText(const std::wstring &text) {

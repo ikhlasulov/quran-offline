@@ -419,6 +419,19 @@ void testSanitizer() {
             sanitizeDisplayText(std::wstring(1, item.input));
         CHECK(out == item.expected);
     }
+    CHECK(sanitizeDisplayText(L"Посланник Аллаха \uFDFA сказал")
+          == L"Посланник Аллаха, мир ему и благословение Аллаха, сказал");
+    CHECK(sanitizeDisplayText(L"Пророк \uFDFA.")
+          == L"Пророк, мир ему и благословение Аллаха.");
+    CHECK(sanitizeDisplayText(L"(Пророк \uFDFA)")
+          == L"(Пророк, мир ему и благословение Аллаха)");
+    CHECK(sanitizeDisplayText(L"Пророк \uFDFA — сказал")
+          == L"Пророк, мир ему и благословение Аллаха — сказал");
+    CHECK(sanitizeDisplayText(L"посланнику \uFDFA\uFDFA, хадис")
+          == L"посланнику, мир ему и благословение Аллаха, "
+             L"мир ему и благословение Аллаха, хадис");
+    CHECK(sanitizeDisplayText(L"a \uFDFA b\n\nc")
+          == L"a, мир ему и благословение Аллаха, b\n\nc");
     std::wstring mixed = L"a";
     for (const Case &item : cases) mixed.push_back(item.input);
     mixed += L"b";
