@@ -407,8 +407,8 @@ void testSanitizer() {
         {0x06DB, L"\u2026"},
         {0x06DC, L"\u0633"},
         {0x06E9, L"\u0633\u062C\u062F\u0629"},
-        {0xFD3E, L"("},
-        {0xFD3F, L")"},
+        {0xFD3E, L""},
+        {0xFD3F, L""},
         {0xFDFA, L"\u043C\u0438\u0440 \u0435\u043C\u0443 \u0438 "
                   L"\u0431\u043B\u0430\u0433\u043E\u0441\u043B\u043E"
                   L"\u0432\u0435\u043D\u0438\u0435 \u0410\u043B\u043B"
@@ -454,6 +454,22 @@ void testSanitizer() {
         CHECK(!(ch >= 0xFB50 && ch <= 0xFDFF));
         CHECK(!(ch >= 0xFE70 && ch <= 0xFEFF));
     }
+
+    // Both ornate-bracket orders occur in the source data and must become a
+    // normally ordered parenthesis pair; malformed/reversed brackets must
+    // not survive as lone characters.
+    CHECK(sanitizeDisplayText(L"Сказал: \uFD3Eقُلْ هُوَ\uFD3F")
+          == L"Сказал: \u200E(\u200Eقُلْ هُوَ\u200E)\u200E");
+    CHECK(sanitizeDisplayText(L"Сказал: \uFD3Fقُلْ هُوَ\uFD3E")
+          == L"Сказал: \u200E(\u200Eقُلْ هُوَ\u200E)\u200E");
+    CHECK(sanitizeDisplayText(L"Слово (قُلْ\uFD3E")
+          == L"Слово \u200E(\u200Eقُلْ\u200E)\u200E");
+    CHECK(sanitizeDisplayText(L"Слово )قُلْ( значит")
+          == L"Слово قُلْ значит");
+    CHECK(sanitizeDisplayText(L"Текст (без конца")
+          == L"Текст без конца");
+    CHECK(sanitizeDisplayText(L"Ссылка [Аят [сура: 186]")
+          == L"Ссылка Аят [сура: 186]");
 }
 
 void testRender(const QuranData &quran) {
