@@ -225,7 +225,8 @@ tools/               crawler, data builder, resource packer, icon builder
   publishers.
 - **Compression**: [miniz](https://github.com/richgel999/miniz) 3.0.2
   (MIT).
-- **Application icon**: original artwork supplied for the project.
+- **Application icon**: based on the [Tango icon theme](https://commons.wikimedia.org/wiki/Tango_icons) (Tango Desktop
+  Project).
 - **Interface**: Windows system controls, system fonts and the system theme.
 
 See [THIRD_PARTY.md](THIRD_PARTY.md) for details.

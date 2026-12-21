@@ -24,6 +24,12 @@ publishers; they are included for offline reading with attribution to the
 source website. Translation descriptions shown in the «О переводах» dialog
 come from the public pages of quran-online.ru.
 
+## Application icon
+
+The application icon is based on the
+[Tango icon theme](https://commons.wikimedia.org/wiki/Tango_icons) (Tango
+Desktop Project).
+
 ## System components
 
 The application links only Windows system libraries (`COMCTL32`, `GDI32`,
