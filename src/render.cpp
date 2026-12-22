@@ -158,6 +158,8 @@ PARAFORMAT2 makeParagraphFormat(ParagraphKind kind, bool lastInAyah,
     pf.dySpaceAfter = 0;
     switch (kind) {
     case ParagraphKind::Number:
+        pf.dxStartIndent = 220;
+        pf.dxRightIndent = 100;
         pf.dySpaceBefore = 220;
         pf.dySpaceAfter = 40;
         break;
