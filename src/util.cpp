@@ -91,7 +91,7 @@ std::wstring dataDirectory() {
     if (appData.empty()) {
         appData = exeDirectory();
     }
-    std::wstring path = appData + L"\\HolyQuran";
+    std::wstring path = appData + L"\\TheNobleQuran";
     ensureDirectory(path);
     return path;
 }

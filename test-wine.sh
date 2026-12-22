@@ -14,7 +14,7 @@ command -v xvfb-run >/dev/null 2>&1 || {
     exit 1
 }
 
-make build/test_quran.exe dist/HolyQuran.exe >/dev/null
+make build/test_quran.exe dist/TheNobleQuran.exe >/dev/null
 
 TMPROOT="$(mktemp -d)"
 trap 'rm -rf "$TMPROOT"' EXIT
@@ -100,7 +100,7 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -lc '
     }
     key() { xdotool key --delay 60 "$1" 2>/dev/null || true; }
     text() { xdotool type --window "$WID" --delay 20 "$1" 2>/dev/null || true; }
-    wine dist/HolyQuran.exe &
+    wine dist/TheNobleQuran.exe &
     APP_PID=$!
     for i in $(seq 1 40); do
         sleep 0.5

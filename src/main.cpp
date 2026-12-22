@@ -36,7 +36,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     }
 
     HANDLE mutex =
-        CreateMutexW(nullptr, FALSE, L"Local\\HolyQuranSingleInstance");
+        CreateMutexW(nullptr, FALSE, L"Local\\TheNobleQuranSingleInstance");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = nullptr;
         for (int attempt = 0; attempt < 60; ++attempt) {

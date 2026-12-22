@@ -80,7 +80,7 @@ Windows XP–11, следует системной теме, цветам и ш�
 - **Перейти к аяту** (`Ctrl+G`) с выбором суры и проверкой диапазона аятов.
 - **Настройки** (включая язык интерфейса) и последняя позиция чтения атомарно
   сохраняются в
-  `%APPDATA%\HolyQuran\settings.json`. Переменная окружения
+  `%APPDATA%\TheNobleQuran\settings.json`. Переменная окружения
   `HOLY_QURAN_DATA_DIR` переопределяет каталог для portable-режима и тестов.
 - **Нативный интерфейс**: меню, `SysTabControl32` на серой поверхности,
   `SysListView32`, `SysLink`, RichEdit, статусбар и диалоги из ресурсов
@@ -111,7 +111,7 @@ Windows XP–11, следует системной теме, цветам и ш�
 
 ### Установщик
 
-Скачайте `HolyQuran-1.0.8-setup.exe` со страницы
+Скачайте `TheNobleQuran-1.0.9-setup.exe` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) и запустите.
 Стандартный мастер установит приложение для всех пользователей:
 
@@ -119,19 +119,19 @@ Windows XP–11, следует системной теме, цветам и ш�
 - на 32-битной Windows — в `C:\Program Files\The Noble Quran`.
 
 Создаётся ярлык в меню «Пуск»; ярлык на рабочем столе — по желанию. В папке
-установки находятся `HolyQuran.exe` и стандартный деинсталлятор
+установки находятся `TheNobleQuran.exe` и стандартный деинсталлятор
 (`unins000.exe` / `unins000.dat`). Удалить приложение можно через «Установка и
 удаление программ» / «Программы и компоненты».
 
 ### Portable-архив
 
-Скачайте `HolyQuran-1.0.8-win32.zip` со страницы
+Скачайте `TheNobleQuran-1.0.9-win32.zip` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), распакуйте в
-любую папку и запустите `HolyQuran.exe`:
+любую папку и запустите `TheNobleQuran.exe`:
 
 ```text
-HolyQuran-1.0.8-win32\
-  HolyQuran.exe
+TheNobleQuran-1.0.9-win32\
+  TheNobleQuran.exe
   LICENSE
   THIRD_PARTY.md
 ```
@@ -139,7 +139,7 @@ HolyQuran-1.0.8-win32\
 Исполняемый файл статически связан с runtime MinGW и не требует
 дополнительных библиотек на Windows XP и новее (32- и 64-битной Windows).
 
-Настройки хранятся в `%APPDATA%\HolyQuran`. Каталог можно переопределить
+Настройки хранятся в `%APPDATA%\TheNobleQuran`. Каталог можно переопределить
 переменной окружения `HOLY_QURAN_DATA_DIR`.
 
 ## Горячие клавиши
@@ -175,18 +175,18 @@ python3 tools/pack_data.py
 `build.sh` создаёт:
 
 ```text
-dist/HolyQuran.exe      — 32-битное GUI-приложение
+dist/TheNobleQuran.exe      — 32-битное GUI-приложение
 build/test_quran.exe    — консольный тест ядра
 ```
 
 Установщик собирается в Inno Setup 5.5.9 Unicode (совместим с Windows XP+)
-из `installer/HolyQuran.iss`:
+из `installer/TheNobleQuran.iss`:
 
 ```text
-ISCC.exe installer\HolyQuran.iss
+ISCC.exe installer\TheNobleQuran.iss
 ```
 
-Он создаёт `dist/HolyQuran-1.0.8-setup.exe`.
+Он создаёт `dist/TheNobleQuran-1.0.9-setup.exe`.
 
 ## Тесты
 
@@ -204,7 +204,7 @@ Desktop Integration → No Theme) и сохраняет скриншоты в `t
 
 ## Данные
 
-- `%APPDATA%\HolyQuran\settings.json` — язык интерфейса, слои чтения,
+- `%APPDATA%\TheNobleQuran\settings.json` — язык интерфейса, слои чтения,
   перевод, размеры шрифтов, сноски и последняя позиция чтения.
 - `HOLY_QURAN_DATA_DIR` — необязательный каталог для portable-режима и
   тестов.

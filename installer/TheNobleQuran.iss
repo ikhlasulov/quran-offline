@@ -2,7 +2,7 @@
 #include "..\build\gen\version.iss"
 #define MyAppPublisher "Ikhlasulov"
 #define MyAppURL "https://github.com/ikhlasulov/quran-offline"
-#define MyAppExeName "HolyQuran.exe"
+#define MyAppExeName "TheNobleQuran.exe"
 
 [Setup]
 AppId={{07E08848-97BC-4D79-9BAA-34AEB3E55E0E}
@@ -19,7 +19,7 @@ DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=admin
 OutputDir=..\dist
-OutputBaseFilename=HolyQuran-{#MyAppVersion}-setup
+OutputBaseFilename=TheNobleQuran-{#MyAppVersion}-setup
 SetupIconFile=..\src\assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma
@@ -39,7 +39,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\dist\HolyQuran.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\TheNobleQuran.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

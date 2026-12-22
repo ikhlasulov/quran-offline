@@ -206,11 +206,11 @@ MainWindow::MainWindow(HINSTANCE instance, AppSettings *settings,
 MainWindow::~MainWindow() = default;
 
 const wchar_t *MainWindow::className() {
-    return L"HolyQuranMainWindow";
+    return L"TheNobleQuranMainWindow";
 }
 
 UINT MainWindow::showWindowMessage() {
-    return RegisterWindowMessageW(L"HolyQuranShowWindow");
+    return RegisterWindowMessageW(L"TheNobleQuranShowWindow");
 }
 
 int MainWindow::sx(int px) const {

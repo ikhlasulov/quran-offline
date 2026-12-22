@@ -29,13 +29,13 @@ MINIZ_OBJ := $(patsubst $(COMMON_DIR)/src/third_party/miniz/%.c,$(BUILD)/miniz_%
 TEST_CORE_OBJ := $(patsubst src/%.cpp,$(BUILD)/%.test.o,$(CORE_SRC)) $(COMMON_TEST_OBJ)
 
 GEN := build/gen/data.rc build/gen/data_ids.h
-VERSION_ARGS := --name "The Noble Quran" --description "The Noble Quran" --internal HolyQuran --exe HolyQuran.exe
+VERSION_ARGS := --name "The Noble Quran" --description "The Noble Quran" --internal TheNobleQuran --exe TheNobleQuran.exe
 
 .PHONY: all app dist test tests data clean
 
 all: app
 
-app: $(DIST)/HolyQuran.exe
+app: $(DIST)/TheNobleQuran.exe
 
 data:
 	python3 tools/build_data.py
@@ -74,7 +74,7 @@ $(BUILD)/app.res: src/app.rc src/app.manifest $(BUILD)/gen/gen_version.manifest 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(DIST)/HolyQuran.exe: $(CORE_OBJ) $(MINIZ_OBJ) $(APP_OBJ) $(BUILD)/app.res $(BUILD)/version.res
+$(DIST)/TheNobleQuran.exe: $(CORE_OBJ) $(MINIZ_OBJ) $(APP_OBJ) $(BUILD)/app.res $(BUILD)/version.res
 	mkdir -p $(DIST)
 	$(CXX) $(LDFLAGS) -o $@ $(CORE_OBJ) $(MINIZ_OBJ) $(APP_OBJ) \
 		$(BUILD)/app.res $(BUILD)/version.res $(LDLIBS)

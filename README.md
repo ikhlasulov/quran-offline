@@ -78,7 +78,7 @@ works without a network connection and does not collect any data.
 - **Go to ayah** (`Ctrl+G`) with sura list and ayah range validation.
 - **Settings** (including interface language) and the last reading position
   are saved atomically to
-  `%APPDATA%\HolyQuran\settings.json`. The environment variable
+  `%APPDATA%\TheNobleQuran\settings.json`. The environment variable
   `HOLY_QURAN_DATA_DIR` overrides the directory for portable or test runs.
 - **Native interface**: menu, `SysTabControl32` on the dialog face colour,
   `SysListView32`, `SysLink`, RichEdit, status bar and resource dialogs
@@ -110,7 +110,7 @@ works without a network connection and does not collect any data.
 
 ### Installer
 
-Download `HolyQuran-1.0.8-setup.exe` from
+Download `TheNobleQuran-1.0.9-setup.exe` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) and run it.
 The standard wizard installs the application for all users:
 
@@ -118,19 +118,19 @@ The standard wizard installs the application for all users:
 - on 32-bit Windows — to `C:\Program Files\The Noble Quran`.
 
 A Start Menu shortcut is created; a desktop shortcut is optional. The
-installation folder contains `HolyQuran.exe` and the standard uninstaller
+installation folder contains `TheNobleQuran.exe` and the standard uninstaller
 (`unins000.exe` / `unins000.dat`). The application can be removed later from
 «Add or Remove Programs» / «Programs and Features».
 
 ### Portable archive
 
-Download `HolyQuran-1.0.8-win32.zip` from
+Download `TheNobleQuran-1.0.9-win32.zip` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), extract it to
-any folder and run `HolyQuran.exe`:
+any folder and run `TheNobleQuran.exe`:
 
 ```text
-HolyQuran-1.0.8-win32\
-  HolyQuran.exe
+TheNobleQuran-1.0.9-win32\
+  TheNobleQuran.exe
   LICENSE
   THIRD_PARTY.md
 ```
@@ -139,7 +139,7 @@ The executable is statically linked with the MinGW runtime and needs no
 additional runtime libraries on Windows XP or later (32-bit and 64-bit
 Windows).
 
-Settings are stored in `%APPDATA%\HolyQuran`. Override the folder with the
+Settings are stored in `%APPDATA%\TheNobleQuran`. Override the folder with the
 `HOLY_QURAN_DATA_DIR` environment variable.
 
 ## Keyboard shortcuts
@@ -175,18 +175,18 @@ python3 tools/pack_data.py
 `build.sh` produces:
 
 ```text
-dist/HolyQuran.exe      — 32-bit GUI application
+dist/TheNobleQuran.exe      — 32-bit GUI application
 build/test_quran.exe    — core test runner
 ```
 
 The installer is built with Inno Setup 5.5.9 Unicode (Windows XP+ compatible)
-from `installer/HolyQuran.iss`:
+from `installer/TheNobleQuran.iss`:
 
 ```text
-ISCC.exe installer\HolyQuran.iss
+ISCC.exe installer\TheNobleQuran.iss
 ```
 
-It produces `dist/HolyQuran-1.0.8-setup.exe`.
+It produces `dist/TheNobleQuran-1.0.9-setup.exe`.
 
 ## Testing
 
@@ -204,7 +204,7 @@ translations, about and the as-Saadi view.
 
 ## Data
 
-- `%APPDATA%\HolyQuran\settings.json` — interface language, reading
+- `%APPDATA%\TheNobleQuran\settings.json` — interface language, reading
   layers, translation, font sizes, footnotes and the last reading position.
 - `HOLY_QURAN_DATA_DIR` — optional override for portable or test runs.
 - Files are written atomically: a temporary file, `FlushFileBuffers`, then

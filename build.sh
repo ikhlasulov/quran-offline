@@ -10,5 +10,5 @@ fi
 
 make -j"$(nproc)" all build/test_quran.exe
 echo
-echo "Application: dist/HolyQuran.exe"
+echo "Application: dist/TheNobleQuran.exe"
 echo "Tests:       build/test_quran.exe"
