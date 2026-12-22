@@ -1,3 +1,4 @@
+#include "localize.h"
 #include "mainwindow.h"
 #include "quran.h"
 #include "render.h"
@@ -9,7 +10,31 @@
 
 #include <string>
 
+namespace {
+
+const wchar_t *const kAppName = L"The Noble Quran";
+
+}  // namespace
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
+    const std::wstring dataDir = dataDirectory();
+    const std::wstring settingsPath = dataDir + L"\\settings.json";
+
+    // Load metadata first so translation keys are registered before the
+    // persisted settings are clamped, then apply the UI language before any
+    // message box or window is created.
+    QuranData quran;
+    const bool quranLoaded =
+        quran.loadFromResources(GetModuleHandleW(nullptr));
+
+    AppSettings settings;
+    settings.load(settingsPath);
+    settings.clamp();
+    setUiLanguage(settings.language);
+    if (quranLoaded && quran.translation(settings.translation) == nullptr) {
+        settings.translation = "kuliev";
+    }
+
     HANDLE mutex =
         CreateMutexW(nullptr, FALSE, L"Local\\HolyQuranSingleInstance");
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -28,8 +53,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
             else ShowWindow(existing, SW_SHOW);
             SetForegroundWindow(existing);
         } else {
-            MessageBoxW(nullptr, L"Священный Коран уже запущен.",
-                        L"Священный Коран", MB_OK | MB_ICONINFORMATION);
+            MessageBoxW(
+                nullptr,
+                tr(L"The Noble Quran уже запущен.",
+                   L"The Noble Quran is already running.").c_str(),
+                kAppName, MB_OK | MB_ICONINFORMATION);
         }
         CloseHandle(mutex);
         return 0;
@@ -42,37 +70,42 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     InitCommonControlsEx(&controls);
 
     if (!loadRichEditLibrary()) {
-        MessageBoxW(nullptr,
-                    L"Не удалось загрузить системный компонент RichEdit "
-                    L"(Msftedit.dll / Riched20.dll).\n\n"
-                    L"Установите обновление Windows или переустановите "
-                    L"программу.",
-                    L"Священный Коран", MB_OK | MB_ICONERROR);
+        MessageBoxW(
+            nullptr,
+            tr(L"Не удалось загрузить системный компонент RichEdit "
+               L"(Msftedit.dll / Riched20.dll).\n\n"
+               L"Установите обновление Windows или переустановите "
+               L"программу.",
+               L"Could not load the system RichEdit component "
+               L"(Msftedit.dll / Riched20.dll).\n\n"
+               L"Install the Windows update or reinstall the program.")
+                .c_str(),
+            kAppName, MB_OK | MB_ICONERROR);
         if (mutex) CloseHandle(mutex);
         return 1;
     }
 
-    const std::wstring dataDir = dataDirectory();
-    const std::wstring settingsPath = dataDir + L"\\settings.json";
-
-    AppSettings settings;
-    settings.load(settingsPath);
-    settings.clamp();
-
-    QuranData quran;
-    if (!quran.loadFromResources(GetModuleHandleW(nullptr))) {
-        MessageBoxW(nullptr,
-                    L"Не удалось загрузить встроенные данные Священного Корана.\n\n"
-                    L"Файл программы повреждён — скачайте его заново.",
-                    L"Священный Коран", MB_OK | MB_ICONERROR);
+    if (!quranLoaded) {
+        MessageBoxW(
+            nullptr,
+            tr(L"Не удалось загрузить встроенные данные Священного Корана.\n\n"
+               L"Файл программы повреждён — скачайте его заново.",
+               L"Could not load the embedded Quran data.\n\n"
+               L"The program file is damaged — download it again.")
+                .c_str(),
+            kAppName, MB_OK | MB_ICONERROR);
         if (mutex) CloseHandle(mutex);
         return 1;
     }
 
     MainWindow window(instance, &settings, &quran, settingsPath);
     if (!window.create(showCommand)) {
-        MessageBoxW(nullptr, L"Не удалось создать главное окно программы.",
-                    L"Священный Коран", MB_OK | MB_ICONERROR);
+        MessageBoxW(
+            nullptr,
+            tr(L"Не удалось создать главное окно программы.",
+               L"Could not create the main program window.")
+                .c_str(),
+            kAppName, MB_OK | MB_ICONERROR);
         if (mutex) CloseHandle(mutex);
         return 1;
     }

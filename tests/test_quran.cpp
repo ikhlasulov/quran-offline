@@ -1,3 +1,4 @@
+#include "data_ids.h"
 #include "json.h"
 #include "../src/quran.h"
 #include "../src/render.h"
@@ -78,6 +79,7 @@ void testUtilAndJson() {
 void testSettings() {
     AppSettings defaults;
     defaults.clamp();
+    CHECK(defaults.language == "ru");
     CHECK(defaults.translation == "kuliev");
     CHECK(defaults.showArabic);
     CHECK(defaults.showTranslation);
@@ -90,6 +92,7 @@ void testSettings() {
     CHECK(!isValidTranslationKey("unknown"));
 
     AppSettings s;
+    s.language = "en";
     s.translation = "saadi";
     s.showArabic = true;
     s.showTranslation = false;
@@ -110,8 +113,10 @@ void testSettings() {
 
     const Json json = settingsToJson(s);
     CHECK(!json.get("view").isString());
+    CHECK(json.get("language").asString() == "en");
     AppSettings loaded;
     settingsFromJson(json, loaded);
+    CHECK(loaded.language == "en");
     CHECK(loaded.translation == "saadi");
     CHECK(loaded.showArabic);
     CHECK(!loaded.showTranslation);
@@ -144,7 +149,17 @@ void testSettings() {
         CHECK(legacy.showArabic && legacy.showTranslation && legacy.showTranslit);
     }
 
+    {
+        AppSettings invalidLanguage;
+        settingsFromJson(
+            Json::parse("{\"language\":\"de\",\"translation\":\"saadi\"}"),
+            invalidLanguage);
+        CHECK(invalidLanguage.language == "ru");
+        CHECK(invalidLanguage.translation == "saadi");
+    }
+
     AppSettings clamped;
+    clamped.language = "de";
     clamped.translation = "bogus";
     clamped.showArabic = false;
     clamped.showTranslation = false;
@@ -155,6 +170,7 @@ void testSettings() {
     clamped.lastAyah = 0;
     clamped.activeTab = 9;
     clamped.clamp();
+    CHECK(clamped.language == "ru");
     CHECK(clamped.translation == "kuliev");
     CHECK(clamped.showArabic);
     CHECK(clamped.arabicSize == 40);
@@ -167,6 +183,7 @@ void testSettings() {
     CHECK(s.save(path));
     AppSettings fromDisk;
     CHECK(fromDisk.load(path));
+    CHECK(fromDisk.language == "en");
     CHECK(fromDisk.translation == "saadi");
     CHECK(fromDisk.lastSura == 18 && fromDisk.lastAyah == 10);
     CHECK(fromDisk.showArabic);
@@ -184,6 +201,7 @@ void testSettings() {
     AppSettings oldConfig;
     oldConfig.translation = "abuadel";
     CHECK(!oldConfig.load(oldPath));
+    CHECK(oldConfig.language == "ru");
     CHECK(oldConfig.translation == "kuliev");
     CHECK(oldConfig.lastSura == 1 && oldConfig.lastAyah == 1);
     CHECK(oldConfig.showTranslation);
@@ -204,6 +222,7 @@ void testSettings() {
     CHECK(brokenConfig.translation == "kuliev");
     CHECK(readFileUtf8(brokenPath, rewritten));
     CHECK(Json::parse(rewritten).get("layout_version").asInt() == 2);
+    CHECK(brokenConfig.language == "ru");
     DeleteFileW(brokenPath.c_str());
 }
 
@@ -215,11 +234,16 @@ void testQuranData(const QuranData &quran) {
     CHECK(quran.translations().size() == 4);
     for (const TranslationInfo &info : quran.translations()) {
         CHECK(!info.key.empty());
+        CHECK(info.language == "ru");
         CHECK(!info.title.empty());
         CHECK(!info.description.empty());
     }
     CHECK(quran.translation("saadi") != nullptr);
     CHECK(quran.translation("missing") == nullptr);
+    CHECK(quran.translationKeyList() == keys);
+    CHECK(quran.translationIndex("kuliev") == 0);
+    CHECK(quran.translationIndex("saadi") == 2);
+    CHECK(quran.translationIndex("missing") == -1);
 
     CHECK(quran.suras().size() == 114);
     const SuraInfo *first = quran.suraInfo(1);
@@ -313,6 +337,48 @@ void testQuranData(const QuranData &quran) {
     CHECK(!quran.loadSura(115, bad, &error));
     CHECK(!error.empty());
     (void)previous;
+}
+
+void testTranslationMetadata() {
+    std::string metaJson;
+    CHECK(loadZlibResource(nullptr, IDR_DATA_QURAN_META, metaJson));
+    Json meta = Json::parse(metaJson);
+    CHECK(meta.isObject());
+    CHECK(meta.get("translations").array().size() == 4);
+
+    // Optional "language" defaults to Russian when omitted.
+    Json noLanguage = meta;
+    for (Json &entry : noLanguage["translations"].array()) {
+        if (entry.isObject()) entry.object().erase("language");
+    }
+    QuranData defaulted;
+    std::string error;
+    CHECK(defaulted.loadMetaFromJson(noLanguage.dump(), &error));
+    for (const TranslationInfo &info : defaulted.translations()) {
+        CHECK(info.language == "ru");
+    }
+
+    // Arbitrary metadata translation keys become known and usable.
+    Json extra = meta;
+    Json added = Json::makeObject();
+    added.set("key", "extra-test");
+    added.set("language", "en");
+    added.set("title", "Extra Test");
+    added.set("author", "Test Author");
+    added.set("description", "Test description");
+    extra["translations"].push(added);
+    QuranData custom;
+    CHECK(custom.loadMetaFromJson(extra.dump(), &error));
+    CHECK(custom.translations().size() == 5);
+    const TranslationInfo *info = custom.translation("extra-test");
+    CHECK(info != nullptr);
+    if (info) {
+        CHECK(info->language == "en");
+        CHECK(info->title == "Extra Test");
+    }
+    CHECK(custom.translationKeyList().size() == 5);
+    CHECK(custom.translationIndex("extra-test") == 4);
+    CHECK(isValidTranslationKey("extra-test"));
 }
 
 void testLazySuraView(const QuranData &quran) {
@@ -429,6 +495,7 @@ void testSearch(const QuranData &quran) {
     CHECK(wwords[0] == L"аллах" && wwords[1] == L"милостивый");
 
     SearchEngine engine(&quran);
+    CHECK(engine.packCount() == 4);
     CHECK(!engine.isLoaded(0));
     CHECK(engine.packText(0).empty());
     CHECK(!engine.isLoaded(-1) && !engine.isLoaded(4));
@@ -855,6 +922,22 @@ void testRender(const QuranData &quran) {
                               firstRange ? firstRange->end : 0, longWord)
               .empty());
 
+    // Arbitrary translation keys from metadata render data-driven layers.
+    Sura extraSura = sura;
+    if (!extraSura.ayahs.empty()) {
+        extraSura.ayahs[0].translations["extra-test"] =
+            "Extra translation text";
+    }
+    RenderOptions extraOptions = options;
+    extraOptions.translationKey = "extra-test";
+    extraOptions.showArabic = false;
+    extraOptions.showTranslit = false;
+    extraOptions.showTranslation = true;
+    const RenderDocument extraDoc =
+        buildRenderDocument(extraSura, extraOptions);
+    CHECK(extraDoc.text.find(L"Extra translation text")
+          != std::wstring::npos);
+
     // Incremental chunk documents concatenate to the same document as one
     // built from the whole sura.
     Sura part0, part1;
@@ -912,7 +995,7 @@ void testStrictJson() {
 }
 
 int main() {
-    std::printf("Holy Quran core tests\n");
+    std::printf("The Noble Quran core tests\n");
     testStrictJson();
     testUtilAndJson();
     testSettings();
@@ -922,6 +1005,7 @@ int main() {
     CHECK(loaded);
     if (loaded) {
         testQuranData(quran);
+        testTranslationMetadata();
         testLazySuraView(quran);
         testSearch(quran);
         testSanitizer();

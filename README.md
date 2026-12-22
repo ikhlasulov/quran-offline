@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="README/logo.png" alt="Священный Коран" width="160"/>
+  <img src="README/logo.png" alt="The Noble Quran" width="160"/>
 </p>
 
-<h1 align="center">Священный Коран</h1>
+<h1 align="center">The Noble Quran</h1>
 
 <p align="center">
-  Offline reader of the Holy Quran for Windows XP SP3 and later.<br>
+  Offline reader of the Noble Quran for Windows XP SP3 and later.<br>
   Native Win32 / Common Controls v6 · C++17 · 32-bit · static build.
 </p>
 
@@ -23,7 +23,7 @@
 
 ## Overview
 
-**Священный Коран** is a free, native Windows application for reading the Holy
+**The Noble Quran** is a free, native Windows application for reading the
 Quran offline. All 114 suras and 6,236 ayahs are embedded in the executable:
 the Arabic original, transliteration and four Russian texts (Elmir Kuliev,
 Abu Adel, as-Saadi tafsir with footnotes and Ibn Kathir tafsir).
@@ -34,7 +34,7 @@ the system `Tahoma` font; no custom or embedded fonts are used. The application
 works without a network connection and does not collect any data.
 
 <p align="center">
-  <img src="README/main.png" alt="Священный Коран — reading view" width="900"/>
+  <img src="README/main.png" alt="The Noble Quran — reading view" width="900"/>
 </p>
 
 ## Features
@@ -46,7 +46,13 @@ works without a network connection and does not collect any data.
   selected translation are loaded initially. Further chunks are appended on
   demand as you scroll, keeping startup fast and memory usage low.
 - **Four Russian texts**: Elmir Kuliev, Abu Adel, as-Saadi tafsir with linked
-  footnotes `[n]`, and Ibn Kathir tafsir.
+  footnotes `[n]`, and Ibn Kathir tafsir. The embedded translation metadata is
+  data-driven (key, language, title, author, description), so additional
+  translations can be packed and listed by adding them to the metadata.
+- **Interface language**: Russian (default) and English, switched in Settings
+  (`Язык` / `Language`). The whole interface — menus, dialogs, labels,
+  placeholders, status bar and messages — updates immediately. Quran content
+  itself stays in its source language.
 - **Reading layers**: Arabic, translation and transliteration can be enabled
   independently in any combination; at least one layer always stays on.
   Arabic size 18–40 pt, translation size 9–16 pt.
@@ -70,7 +76,8 @@ works without a network connection and does not collect any data.
   hint and a standard `SysLink` with three clickable query examples; the
   result count is shown only in the status bar.
 - **Go to ayah** (`Ctrl+G`) with sura list and ayah range validation.
-- **Settings** and the last reading position are saved atomically to
+- **Settings** (including interface language) and the last reading position
+  are saved atomically to
   `%APPDATA%\HolyQuran\settings.json`. The environment variable
   `HOLY_QURAN_DATA_DIR` overrides the directory for portable or test runs.
 - **Native interface**: menu, `SysTabControl32` on the dialog face colour,
@@ -103,12 +110,12 @@ works without a network connection and does not collect any data.
 
 ### Installer
 
-Download `HolyQuran-1.0.7-setup.exe` from
+Download `HolyQuran-1.0.8-setup.exe` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) and run it.
 The standard wizard installs the application for all users:
 
-- on 64-bit Windows — to `C:\Program Files (x86)\Holy Quran`;
-- on 32-bit Windows — to `C:\Program Files\Holy Quran`.
+- on 64-bit Windows — to `C:\Program Files (x86)\The Noble Quran`;
+- on 32-bit Windows — to `C:\Program Files\The Noble Quran`.
 
 A Start Menu shortcut is created; a desktop shortcut is optional. The
 installation folder contains `HolyQuran.exe` and the standard uninstaller
@@ -117,12 +124,12 @@ installation folder contains `HolyQuran.exe` and the standard uninstaller
 
 ### Portable archive
 
-Download `HolyQuran-1.0.7-win32.zip` from
+Download `HolyQuran-1.0.8-win32.zip` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), extract it to
 any folder and run `HolyQuran.exe`:
 
 ```text
-HolyQuran-1.0.7-win32\
+HolyQuran-1.0.8-win32\
   HolyQuran.exe
   LICENSE
   THIRD_PARTY.md
@@ -179,7 +186,7 @@ from `installer/HolyQuran.iss`:
 ISCC.exe installer\HolyQuran.iss
 ```
 
-It produces `dist/HolyQuran-1.0.7-setup.exe`.
+It produces `dist/HolyQuran-1.0.8-setup.exe`.
 
 ## Testing
 
@@ -189,7 +196,7 @@ make test
 ./test-wine.sh
 ```
 
-Expected result: `390905 passed, 0 failed`. `./test-wine.sh` also launches the
+Expected result: `390940 passed, 0 failed`. `./test-wine.sh` also launches the
 application in Wine/Xvfb (with the classic Wine appearance: winecfg → Desktop
 Integration → No Theme) and writes `tests/out/` screenshots: reading, search
 empty state, search results, no results, highlight, settings, go-to, about
@@ -197,8 +204,8 @@ translations, about and the as-Saadi view.
 
 ## Data
 
-- `%APPDATA%\HolyQuran\settings.json` — reading layers, translation, font
-  sizes, footnotes and the last reading position.
+- `%APPDATA%\HolyQuran\settings.json` — interface language, reading
+  layers, translation, font sizes, footnotes and the last reading position.
 - `HOLY_QURAN_DATA_DIR` — optional override for portable or test runs.
 - Files are written atomically: a temporary file, `FlushFileBuffers`, then
   `MoveFileEx(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`.
@@ -217,6 +224,7 @@ src/
   quran.*            embedded sura/translation loading
   search.*           search index and query matching
   settings.*         settings.json
+  localize.*         Russian/English UI string helper
   json.*             minimal JSON parser/serializer
   util.*             UTF-8/UTF-16, paths, atomic file writing
   app.rc, app.manifest, resource.h
@@ -247,7 +255,7 @@ See [THIRD_PARTY.md](THIRD_PARTY.md) for details.
 
 Copyright (C) 2026 Ikhlasulov.
 
-Священный Коран is free software: you can redistribute it and/or modify it
+The Noble Quran is free software: you can redistribute it and/or modify it
 under the terms of the **GNU General Public License, version 3 or later**.
 See [LICENSE](LICENSE) for the full text. Third-party components are described
 in [THIRD_PARTY.md](THIRD_PARTY.md).

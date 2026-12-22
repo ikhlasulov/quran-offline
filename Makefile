@@ -16,7 +16,7 @@ CORE_SRC := src/util.cpp src/settings.cpp src/quran.cpp \
 	src/search.cpp src/render.cpp
 COMMON_SRC := $(COMMON_DIR)/src/json.cpp $(COMMON_DIR)/src/atomic_file.cpp \
 	$(COMMON_DIR)/src/text_util.cpp $(COMMON_DIR)/src/search_text.cpp
-APP_SRC := src/main.cpp src/mainwindow.cpp src/dialogs.cpp
+APP_SRC := src/main.cpp src/mainwindow.cpp src/dialogs.cpp src/localize.cpp
 MINIZ_SRC := $(COMMON_DIR)/src/third_party/miniz/miniz.c \
 	$(COMMON_DIR)/src/third_party/miniz/miniz_tinfl.c \
 	$(COMMON_DIR)/src/third_party/miniz/miniz_tdef.c
@@ -29,7 +29,7 @@ MINIZ_OBJ := $(patsubst $(COMMON_DIR)/src/third_party/miniz/%.c,$(BUILD)/miniz_%
 TEST_CORE_OBJ := $(patsubst src/%.cpp,$(BUILD)/%.test.o,$(CORE_SRC)) $(COMMON_TEST_OBJ)
 
 GEN := build/gen/data.rc build/gen/data_ids.h
-VERSION_ARGS := --name "Священный Коран" --description "Holy Quran" --internal HolyQuran --exe HolyQuran.exe
+VERSION_ARGS := --name "The Noble Quran" --description "The Noble Quran" --internal HolyQuran --exe HolyQuran.exe
 
 .PHONY: all app dist test tests data clean
 

@@ -7,12 +7,6 @@
 #include <cctype>
 #include <string_view>
 
-namespace {
-
-const char *const kTranslationKeys[] = {"kuliev", "abuadel", "saadi", "ibn"};
-
-}  // namespace
-
 std::string normalizeSearchUtf8(const std::string &text) {
     std::string out = text;
     for (size_t i = 0; i < out.size();) {
@@ -133,26 +127,33 @@ std::vector<std::wstring> queryWordsWide(const std::wstring &query) {
     return words;
 }
 
-SearchEngine::SearchEngine(const QuranData *data) : m_data(data) {}
+SearchEngine::SearchEngine(const QuranData *data) : m_data(data) {
+    if (m_data) m_packs.resize(m_data->translationKeyList().size());
+}
 
 void SearchEngine::setData(const QuranData *data) {
     if (m_data == data) return;
     m_data = data;
-    clearCache();
+    m_packs.assign(m_data ? m_data->translationKeyList().size() : 0, Pack{});
 }
 
 void SearchEngine::clearCache() {
     for (Pack &pack : m_packs) pack = Pack{};
 }
 
+int SearchEngine::packCount() const {
+    return static_cast<int>(m_packs.size());
+}
+
 bool SearchEngine::isLoaded(int index) const {
-    return index >= 0 && index < 4 && m_packs[index].loaded;
+    return index >= 0 && index < static_cast<int>(m_packs.size())
+        && m_packs[static_cast<size_t>(index)].loaded;
 }
 
 const std::string &SearchEngine::packText(int index) const {
     static const std::string empty;
-    if (index < 0 || index >= 4) return empty;
-    return m_packs[index].text;
+    if (index < 0 || index >= static_cast<int>(m_packs.size())) return empty;
+    return m_packs[static_cast<size_t>(index)].text;
 }
 
 bool SearchEngine::loadPack(int index, std::string *error,
@@ -161,11 +162,11 @@ bool SearchEngine::loadPack(int index, std::string *error,
         if (error) *error = "cancelled";
         return false;
     }
-    if (index < 0 || index >= 4) {
+    if (index < 0 || index >= static_cast<int>(m_packs.size())) {
         if (error) *error = "search pack index out of range";
         return false;
     }
-    Pack &pack = m_packs[index];
+    Pack &pack = m_packs[static_cast<size_t>(index)];
     if (pack.loaded) return true;
     if (!m_data) {
         if (error) *error = "no Quran data";
@@ -185,7 +186,12 @@ bool SearchEngine::loadPack(int index, std::string *error,
     }
     Pack fresh;
     fresh.key = root.get("key").asString();
-    if (fresh.key.empty()) fresh.key = kTranslationKeys[index];
+    if (fresh.key.empty()) {
+        const std::vector<std::string> keys = m_data->translationKeyList();
+        if (index >= 0 && index < static_cast<int>(keys.size())) {
+            fresh.key = keys[static_cast<size_t>(index)];
+        }
+    }
     fresh.text = root.get("text").asString();
     const Json &records = root.get("records");
     if (!records.isArray()) {
@@ -252,7 +258,9 @@ bool SearchEngine::search(const std::string &query, int translationIndex,
                           const std::atomic<bool> *cancel,
                           const std::function<void(int, int)> &progress) {
     out.clear();
-    if (translationIndex < -1 || translationIndex > 3) {
+    const int packCount = static_cast<int>(m_packs.size());
+    if (packCount <= 0 || translationIndex < -1
+        || translationIndex >= packCount) {
         if (error) *error = "translation index out of range";
         return false;
     }
@@ -260,14 +268,14 @@ bool SearchEngine::search(const std::string &query, int translationIndex,
     if (words.empty()) return true;
 
     int firstPack = translationIndex < 0 ? 0 : translationIndex;
-    int lastPack = translationIndex < 0 ? 3 : translationIndex;
+    int lastPack = translationIndex < 0 ? packCount - 1 : translationIndex;
     for (int index = firstPack; index <= lastPack; ++index) {
         if (cancel && cancel->load()) {
             if (error) *error = "cancelled";
             return false;
         }
         if (!loadPack(index, error, cancel)) return false;
-        const Pack &pack = m_packs[index];
+        const Pack &pack = m_packs[static_cast<size_t>(index)];
         const std::string &norm = pack.normalized;
         size_t groupCounter = 0;
         for (const Group &group : pack.groups) {

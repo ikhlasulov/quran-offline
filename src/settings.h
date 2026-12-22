@@ -1,10 +1,12 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "json.h"
 
 struct AppSettings {
+    std::string language = "ru";
     std::string translation = "kuliev";
     bool showArabic = true;
     bool showTranslation = true;
@@ -34,4 +36,5 @@ struct AppSettings {
 Json settingsToJson(const AppSettings &settings);
 void settingsFromJson(const Json &root, AppSettings &settings);
 
+void registerTranslationKeys(const std::vector<std::string> &keys);
 bool isValidTranslationKey(const std::string &key);

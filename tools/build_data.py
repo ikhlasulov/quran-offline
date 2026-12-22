@@ -228,6 +228,7 @@ def translation_meta() -> list[dict]:
         entry = site.get(key, {})
         out.append({
             "key": key,
+            "language": "ru",
             "title": titles[key] or entry.get("title", key),
             "author": authors[key],
             "description": entry.get("description") or fallback[key],

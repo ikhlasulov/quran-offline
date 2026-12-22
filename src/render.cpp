@@ -82,6 +82,12 @@ std::wstring translitWide(const std::string &utf8) {
 }
 
 std::wstring translationText(const Ayah &ayah, const std::string &key) {
+    // Data-driven layers: every translation from metadata is stored in the
+    // generic map. Legacy fields remain as a fallback for hand-built objects.
+    auto found = ayah.translations.find(key);
+    if (found != ayah.translations.end()) {
+        return displayWide(found->second);
+    }
     if (key == "kuliev") return displayWide(ayah.kuliev);
     if (key == "abuadel") return displayWide(ayah.abuadel);
     if (key == "ibn") return displayWide(ayah.ibn);

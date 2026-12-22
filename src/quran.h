@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 
 struct TranslationInfo {
     std::string key;
+    std::string language = "ru";
     std::string title;
     std::string author;
     std::string description;
@@ -38,6 +40,8 @@ struct Ayah {
     std::string kuliev;
     std::string abuadel;
     std::string ibn;
+    // Arbitrary translation layers keyed by metadata key (data-driven).
+    std::map<std::string, std::string> translations;
     std::vector<SaadiPart> saadi;
 };
 
@@ -77,6 +81,8 @@ public:
     const std::vector<SuraInfo> &suras() const { return m_suras; }
     const SuraInfo *suraInfo(int number) const;
     const TranslationInfo *translation(const std::string &key) const;
+    std::vector<std::string> translationKeyList() const;
+    int translationIndex(const std::string &key) const;
 
     static bool parseSuraJson(const std::string &json, Sura &out,
                               std::string *error = nullptr);

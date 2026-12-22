@@ -65,6 +65,10 @@ private:
     void updateMenuChecks();
     void updateMenuState();
     void updateReadingCombos();
+    void retranslateUi();
+    void updateMenuTexts();
+    void updateColumnTitles();
+    std::vector<std::string> uiTranslationKeys() const;
     void updateStatusBar();
     void refreshWindowTitle();
     void refreshSuraListSelection();

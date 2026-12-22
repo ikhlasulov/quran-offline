@@ -30,11 +30,12 @@ public:
 
     void setData(const QuranData *data);
     void clearCache();
+    int packCount() const;
     bool isLoaded(int index) const;
     bool loadPack(int index, std::string *error = nullptr,
                   const std::atomic<bool> *cancel = nullptr);
 
-    // translationIndex: 0..3 for one translation, -1 for all translations.
+    // translationIndex: 0..packCount()-1 for one translation, -1 for all.
     bool search(const std::string &query, int translationIndex,
                 std::vector<SearchResult> &out, std::string *error = nullptr,
                 const std::atomic<bool> *cancel = nullptr,
@@ -68,5 +69,5 @@ private:
     };
 
     const QuranData *m_data = nullptr;
-    Pack m_packs[4];
+    std::vector<Pack> m_packs;
 };

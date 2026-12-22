@@ -1,5 +1,6 @@
 #include "dialogs.h"
 
+#include "localize.h"
 #include "render.h"
 #include "resource.h"
 #include "util.h"
@@ -92,7 +93,8 @@ void gotoUpdateRange(HWND dlg, GotoContext *ctx, bool clampValue) {
     HWND spin = GetDlgItem(dlg, IDC_GOTO_AYAH_SPIN);
     (void)edit;
     SendMessageW(spin, UDM_SETRANGE32, 1, static_cast<LPARAM>(maxAyah));
-    std::wstring hint = L"от 1 до " + std::to_wstring(maxAyah);
+    std::wstring hint = tr(L"от 1 до ", L"from 1 to ")
+        + std::to_wstring(maxAyah);
     SetDlgItemTextW(dlg, IDC_GOTO_HINT, hint.c_str());
     if (clampValue) {
         BOOL ok = FALSE;
@@ -115,6 +117,13 @@ INT_PTR CALLBACK gotoProc(HWND dlg, UINT message, WPARAM wParam,
         SetWindowLongPtrW(dlg, GWLP_USERDATA,
                           reinterpret_cast<LONG_PTR>(ctx));
         applyDialogIcon(dlg);
+        SetWindowTextW(dlg, tr(L"Перейти к аяту", L"Go to Ayah").c_str());
+        SetDlgItemTextW(dlg, IDC_GOTO_SURA_LABEL,
+                        tr(L"&Сура:", L"&Sura:").c_str());
+        SetDlgItemTextW(dlg, IDC_GOTO_AYAH_LABEL,
+                        tr(L"&Аят:", L"&Ayah:").c_str());
+        SetDlgItemTextW(dlg, IDOK, tr(L"ОК", L"OK").c_str());
+        SetDlgItemTextW(dlg, IDCANCEL, tr(L"Отмена", L"Cancel").c_str());
         HWND combo = GetDlgItem(dlg, IDC_GOTO_SURA);
         std::vector<std::wstring> suras;
         if (ctx->host->quran) {
@@ -161,9 +170,12 @@ INT_PTR CALLBACK gotoProc(HWND dlg, UINT message, WPARAM wParam,
             int maxAyah = info ? info->ayahCount : 1;
             int ayah = 0;
             if (!parseBoundedInt(dlg, IDC_GOTO_AYAH, 1, maxAyah, ayah)) {
-                std::wstring text = L"Укажите номер аята от 1 до "
+                std::wstring text =
+                    tr(L"Укажите номер аята от 1 до ",
+                       L"Enter an ayah number from 1 to ")
                     + std::to_wstring(maxAyah) + L".";
-                MessageBoxW(dlg, text.c_str(), L"Перейти к аяту",
+                MessageBoxW(dlg, text.c_str(),
+                            tr(L"Перейти к аяту", L"Go to Ayah").c_str(),
                             MB_OK | MB_ICONWARNING);
                 HWND edit = GetDlgItem(dlg, IDC_GOTO_AYAH);
                 SendMessageW(edit, EM_SETSEL, 0, -1);
@@ -220,8 +232,54 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT message, WPARAM wParam,
         SetWindowLongPtrW(dlg, GWLP_USERDATA,
                           reinterpret_cast<LONG_PTR>(ctx));
         applyDialogIcon(dlg);
+        SetWindowTextW(dlg, tr(L"Настройки", L"Settings").c_str());
+        SetDlgItemTextW(dlg, IDC_SET_READING_GROUP,
+                        tr(L"Чтение", L"Reading").c_str());
+        SetDlgItemTextW(
+            dlg, IDC_SET_TRANSLATION_LABEL,
+            tr(L"Пере&вод по умолчанию:", L"Default &translation:")
+                .c_str());
+        SetDlgItemTextW(dlg, IDC_SET_LAYERS_LABEL,
+                        tr(L"Пока&зывать:", L"&Show:").c_str());
+        SetDlgItemTextW(dlg, IDC_SET_SHOW_ARABIC,
+                        tr(L"&Арабский", L"&Arabic").c_str());
+        SetDlgItemTextW(dlg, IDC_SET_SHOW_TRANSLATION,
+                        tr(L"Пе&ревод", L"&Translation").c_str());
+        SetDlgItemTextW(dlg, IDC_SET_SHOW_TRANSLIT,
+                        tr(L"&Транслитерация", L"Trans&literation").c_str());
+        SetDlgItemTextW(
+            dlg, IDC_SET_FOOTNOTES,
+            tr(L"Показывать &сноски ас-Саади",
+               L"Show as-&Saadi footnotes")
+                .c_str());
+        SetDlgItemTextW(dlg, IDC_SET_LANGUAGE_LABEL,
+                        tr(L"&Язык:", L"&Language:").c_str());
+        SetDlgItemTextW(dlg, IDC_SET_FONTS_GROUP,
+                        tr(L"Шрифты", L"Fonts").c_str());
+        SetDlgItemTextW(
+            dlg, IDC_SET_ARABIC_SIZE_LABEL,
+            tr(L"Размер &арабского текста, пт (18–40):",
+               L"&Arabic text size, pt (18–40):")
+                .c_str());
+        SetDlgItemTextW(
+            dlg, IDC_SET_TRANS_SIZE_LABEL,
+            tr(L"Размер &текста перевода, пт (9–16):",
+               L"Trans&lation text size, pt (9–16):")
+                .c_str());
+        SetDlgItemTextW(
+            dlg, IDC_SET_OPEN_LAST,
+            tr(L"&Открывать последнюю сохранённую позицию",
+               L"&Reopen last saved position")
+                .c_str());
+        SetDlgItemTextW(dlg, IDOK, tr(L"ОК", L"OK").c_str());
+        SetDlgItemTextW(dlg, IDCANCEL, tr(L"Отмена", L"Cancel").c_str());
         ctx->draft = *ctx->host->settings;
-        const std::vector<std::string> keys = QuranData::translationKeys();
+        fillCombo(GetDlgItem(dlg, IDC_SET_LANGUAGE),
+                  {L"Русский", L"English"},
+                  ctx->draft.language == "en" ? 1 : 0);
+        const std::vector<std::string> keys = ctx->host->quran
+            ? ctx->host->quran->translationKeyList()
+            : QuranData::translationKeys();
         int translationIndex = 0;
         for (size_t i = 0; i < keys.size(); ++i) {
             if (keys[i] == ctx->draft.translation) {
@@ -264,10 +322,15 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT message, WPARAM wParam,
             const bool transOk =
                 parseBoundedInt(dlg, IDC_SET_TRANS_SIZE, 9, 16, transSize);
             if (!arabicOk || !transOk) {
-                MessageBoxW(dlg,
-                            L"Размер арабского текста должен быть от 18 до 40 pt,\n"
-                            L"размер текста перевода — от 9 до 16 pt.",
-                            L"Настройки", MB_OK | MB_ICONWARNING);
+                MessageBoxW(
+                    dlg,
+                    tr(L"Размер арабского текста должен быть от 18 до 40 pt,\n"
+                       L"размер текста перевода — от 9 до 16 pt.",
+                       L"Arabic text size must be from 18 to 40 pt,\n"
+                       L"translation text size must be from 9 to 16 pt.")
+                        .c_str(),
+                    tr(L"Настройки", L"Settings").c_str(),
+                    MB_OK | MB_ICONWARNING);
                 HWND focus = GetDlgItem(
                     dlg, arabicOk ? IDC_SET_TRANS_SIZE : IDC_SET_ARABIC_SIZE);
                 SendMessageW(focus, EM_SETSEL, 0, -1);
@@ -276,7 +339,9 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT message, WPARAM wParam,
             }
             int transSel = static_cast<int>(SendMessageW(
                 GetDlgItem(dlg, IDC_SET_TRANSLATION), CB_GETCURSEL, 0, 0));
-            const std::vector<std::string> keys = QuranData::translationKeys();
+            const std::vector<std::string> keys = ctx->host->quran
+                ? ctx->host->quran->translationKeyList()
+                : QuranData::translationKeys();
             if (transSel < 0
                 || transSel >= static_cast<int>(keys.size())) {
                 transSel = 0;
@@ -289,16 +354,24 @@ INT_PTR CALLBACK settingsProc(HWND dlg, UINT message, WPARAM wParam,
             const bool showTranslit =
                 IsDlgButtonChecked(dlg, IDC_SET_SHOW_TRANSLIT) == BST_CHECKED;
             if (!showArabic && !showTranslation && !showTranslit) {
-                MessageBoxW(dlg,
-                            L"Включите хотя бы один слой отображения: "
-                            L"арабский, перевод или транслитерацию.",
-                            L"Настройки", MB_OK | MB_ICONWARNING);
+                MessageBoxW(
+                    dlg,
+                    tr(L"Включите хотя бы один слой отображения: "
+                       L"арабский, перевод или транслитерацию.",
+                       L"Enable at least one display layer: "
+                       L"Arabic, translation, or transliteration.")
+                        .c_str(),
+                    tr(L"Настройки", L"Settings").c_str(),
+                    MB_OK | MB_ICONWARNING);
                 if (HWND first = GetDlgItem(dlg, IDC_SET_SHOW_ARABIC)) {
                     SetFocus(first);
                 }
                 return TRUE;
             }
+            const int langSel = static_cast<int>(SendMessageW(
+                GetDlgItem(dlg, IDC_SET_LANGUAGE), CB_GETCURSEL, 0, 0));
             AppSettings updated = ctx->draft;
+            updated.language = langSel == 1 ? "en" : "ru";
             updated.translation = keys[static_cast<size_t>(transSel)];
             updated.showArabic = showArabic;
             updated.showTranslation = showTranslation;
@@ -385,6 +458,11 @@ INT_PTR CALLBACK aboutTranslatesProc(HWND dlg, UINT message, WPARAM wParam,
         SetWindowLongPtrW(dlg, GWLP_USERDATA,
                           reinterpret_cast<LONG_PTR>(ctx));
         applyDialogIcon(dlg);
+        SetWindowTextW(dlg,
+                       tr(L"О переводах", L"About Translations").c_str());
+        SetDlgItemTextW(dlg, IDC_ABOUT_TRANS_LABEL,
+                        tr(L"&Перевод:", L"&Translation:").c_str());
+        SetDlgItemTextW(dlg, IDCANCEL, tr(L"Закрыть", L"Close").c_str());
         ctx->textEdit = GetDlgItem(dlg, IDC_ABOUT_TRANS_TEXT);
         if (ctx->textEdit) {
             LONG_PTR exStyle = GetWindowLongPtrW(ctx->textEdit, GWL_EXSTYLE);
@@ -473,13 +551,27 @@ INT_PTR CALLBACK aboutProc(HWND dlg, UINT message, WPARAM wParam,
             }
         }
         const std::wstring text =
-            std::wstring(L"Версия ") + APP_VERSION + L"\r\n\r\n"
-            L"Офлайн-читалка Священного Корана на русском языке.\r\n\r\n"
-            L"Источник текстов: quran-online.ru — арабский оригинал, "
-            L"транслитерация, переводы Эльмира Кулиева и Абу Аделя, "
-            L"толкование ас-Саади, тафсир Ибн Касира.\r\n\r\n"
-            L"Шрифт арабского текста: системный Tahoma.\r\n\r\n"
-            L"Программа работает без интернета и не собирает данные.";
+            tr(L"Версия ", L"Version ") + APP_VERSION + L"\r\n\r\n"
+            + tr(L"Офлайн-читалка Священного Корана на русском языке.",
+                 L"Offline reader of the Noble Quran in Russian.")
+            + L"\r\n\r\n"
+            + tr(L"Источник текстов: quran-online.ru — арабский оригинал, "
+                 L"транслитерация, переводы Эльмира Кулиева и Абу Аделя, "
+                 L"толкование ас-Саади, тафсир Ибн Касира.",
+                 L"Text sources: quran-online.ru — Arabic original, "
+                 L"transliteration, translations by Elmir Kuliev and "
+                 L"Abu Adel, as-Saadi commentary, and Ibn Kathir tafsir.")
+            + L"\r\n\r\n"
+            + tr(L"Шрифт арабского текста: системный Tahoma.",
+                 L"Arabic text font: system Tahoma.")
+            + L"\r\n\r\n"
+            + tr(L"Программа работает без интернета и не собирает данные.",
+                 L"The program works without the Internet and collects no data.");
+        SetWindowTextW(
+            dlg, tr(L"О программе The Noble Quran",
+                    L"About The Noble Quran").c_str());
+        SetDlgItemTextW(dlg, IDC_ABOUT_TITLE, L"The Noble Quran");
+        SetDlgItemTextW(dlg, IDOK, tr(L"ОК", L"OK").c_str());
         SetDlgItemTextW(dlg, IDC_ABOUT_TEXT, text.c_str());
         HFONT baseFont = reinterpret_cast<HFONT>(SendMessageW(
             GetDlgItem(dlg, IDOK), WM_GETFONT, 0, 0));
@@ -532,8 +624,10 @@ std::vector<std::wstring> translationTitles(const QuranData &quran) {
         }
         return titles;
     }
-    return {L"Эльмир Кулиев", L"Абу Адель", L"Толкование ас-Саади",
-            L"Ибн Касир"};
+    return {tr(L"Эльмир Кулиев", L"Elmir Kuliev"),
+            tr(L"Абу Адель", L"Abu Adel"),
+            tr(L"Толкование ас-Саади", L"As-Saadi Commentary"),
+            tr(L"Ибн Касир", L"Ibn Kathir")};
 }
 
 bool showGotoDialog(const DialogHost &host, int currentSura, int currentAyah,

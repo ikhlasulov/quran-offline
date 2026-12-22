@@ -3,18 +3,14 @@
 #include "util.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace {
 
 constexpr int kLayoutVersion = 2;
 
-bool isOneOf(const std::string &value,
-             std::initializer_list<const char *> choices) {
-    for (const char *choice : choices) {
-        if (value == choice) return true;
-    }
-    return false;
-}
+std::vector<std::string> g_knownTranslationKeys = {
+    "kuliev", "abuadel", "saadi", "ibn"};
 
 void applyLegacyViewMode(const std::string &mode, AppSettings &settings) {
     if (mode == "arabic") {
@@ -39,11 +35,25 @@ void applyLegacyViewMode(const std::string &mode, AppSettings &settings) {
 
 }  // namespace
 
+void registerTranslationKeys(const std::vector<std::string> &keys) {
+    for (const std::string &key : keys) {
+        if (key.empty()) continue;
+        if (std::find(g_knownTranslationKeys.begin(),
+                      g_knownTranslationKeys.end(), key)
+            == g_knownTranslationKeys.end()) {
+            g_knownTranslationKeys.push_back(key);
+        }
+    }
+}
+
 bool isValidTranslationKey(const std::string &key) {
-    return isOneOf(key, {"kuliev", "abuadel", "saadi", "ibn"});
+    return std::find(g_knownTranslationKeys.begin(),
+                     g_knownTranslationKeys.end(), key)
+        != g_knownTranslationKeys.end();
 }
 
 void AppSettings::clamp() {
+    if (language != "en" && language != "ru") language = "ru";
     if (!isValidTranslationKey(translation)) translation = "kuliev";
     if (!showArabic && !showTranslation && !showTranslit) {
         showArabic = true;
@@ -59,6 +69,7 @@ void AppSettings::clamp() {
 
 Json settingsToJson(const AppSettings &s) {
     Json root = Json::makeObject();
+    root.set("language", s.language);
     root.set("translation", s.translation);
     root.set("show_arabic", s.showArabic);
     root.set("show_translation", s.showTranslation);
@@ -83,6 +94,8 @@ Json settingsToJson(const AppSettings &s) {
 
 void settingsFromJson(const Json &root, AppSettings &s) {
     if (!root.isObject()) return;
+    if (root.get("language").isString())
+        s.language = root.get("language").asString();
     if (root.get("translation").isString())
         s.translation = root.get("translation").asString();
     bool hasLayerFlags = false;

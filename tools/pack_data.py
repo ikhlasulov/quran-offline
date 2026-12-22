@@ -24,7 +24,21 @@ ID_CHUNK_BASE = 10000
 ID_CHUNK_STRIDE = 500
 AYAHS_PER_CHUNK = 20
 
-TRANSLATION_ORDER = ["kuliev", "abuadel", "saadi", "ibn"]
+def translation_keys(meta: dict) -> list[str]:
+    """Return translation keys in the order declared in data/suras.json."""
+    keys: list[str] = []
+    for item in meta.get("translations", []):
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key", "")).strip()
+        if not key:
+            continue
+        if key in keys:
+            raise ValueError(f"duplicate translation key: {key}")
+        keys.append(key)
+    if not keys:
+        raise ValueError("data/suras.json declares no translations")
+    return keys
 
 
 def compress_file(src: Path, dst: Path) -> tuple[int, int]:
@@ -94,10 +108,14 @@ def main() -> int:
         print("data/suras.json not found; run tools/build_data.py first", file=sys.stderr)
         return 1
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    translations = meta.get("translations", [])
     suras_meta = meta.get("suras", [])
     if len(suras_meta) != 114:
         print(f"expected 114 suras in suras.json, got {len(suras_meta)}", file=sys.stderr)
+        return 1
+    try:
+        keys = translation_keys(meta)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
         return 1
 
     GEN.mkdir(parents=True, exist_ok=True)
@@ -162,7 +180,7 @@ def main() -> int:
                 f'{ID_CHUNK_BASE + chunk_global} RCDATA "build/gen/chunk_{chunk_global:04d}_core.json.z"'
             )
 
-            for layer_index, key in enumerate(TRANSLATION_ORDER):
+            for layer_index, key in enumerate(keys):
                 if key == "saadi":
                     layer_ayahs = [
                         {"n": ayah["n"], "saadi": ayah.get("saadi", {"parts": []})}
@@ -190,7 +208,7 @@ def main() -> int:
 
     # Search packs (one per translation).
     search_stats = {}
-    for i, key in enumerate(TRANSLATION_ORDER):
+    for i, key in enumerate(keys):
         if key == "ibn" and not args.include_ibn:
             # Still emit an empty pack so resource IDs stay stable.
             pack = {"key": key, "text": "", "records": []}

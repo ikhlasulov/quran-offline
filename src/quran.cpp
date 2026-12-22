@@ -2,6 +2,7 @@
 
 #include "data_ids.h"
 #include "json.h"
+#include "settings.h"
 #include "util.h"
 
 #include "miniz.h"
@@ -12,11 +13,13 @@
 
 namespace {
 
-const char *const kKeys[] = {"kuliev", "abuadel", "saadi", "ibn"};
+const char *const kLegacyKeys[] = {"kuliev", "abuadel", "saadi", "ibn"};
 
 bool parseTranslation(const Json &item, TranslationInfo &out) {
     if (!item.isObject()) return false;
     out.key = item.get("key").asString();
+    out.language = item.get("language").asString();
+    if (out.language.empty()) out.language = "ru";
     out.title = item.get("title").asString();
     out.author = item.get("author").asString();
     out.description = item.get("description").asString();
@@ -32,13 +35,6 @@ bool parseSuraInfo(const Json &item, SuraInfo &out) {
     out.revelation = item.get("revelation").asString();
     out.description = item.get("description").asString();
     return out.number >= 1 && out.number <= 114;
-}
-
-int translationIndexForKey(const std::string &key) {
-    for (int i = 0; i < 4; ++i) {
-        if (key == kKeys[i]) return i;
-    }
-    return -1;
 }
 
 void parseSaadiParts(const Json &partsJson, std::vector<SaadiPart> &out) {
@@ -107,8 +103,7 @@ bool parseSuraLayerJson(const std::string &json, const std::string &key,
         if (error) *error = "sura layer ayahs mismatch";
         return false;
     }
-    const int layerIndex = translationIndexForKey(key);
-    if (layerIndex < 0) {
+    if (key.empty()) {
         if (error) *error = "unknown translation layer";
         return false;
     }
@@ -120,12 +115,12 @@ bool parseSuraLayerJson(const std::string &json, const std::string &key,
         }
         if (key == "saadi") {
             parseSaadiParts(item.get("saadi").get("parts"), out.ayahs[i].saadi);
-        } else if (key == "kuliev") {
-            out.ayahs[i].kuliev = item.get("kuliev").asString();
-        } else if (key == "abuadel") {
-            out.ayahs[i].abuadel = item.get("abuadel").asString();
-        } else if (key == "ibn") {
-            out.ayahs[i].ibn = item.get("ibn").asString();
+        } else {
+            const std::string value = item.get(key).asString();
+            out.ayahs[i].translations[key] = value;
+            if (key == "kuliev") out.ayahs[i].kuliev = value;
+            else if (key == "abuadel") out.ayahs[i].abuadel = value;
+            else if (key == "ibn") out.ayahs[i].ibn = value;
         }
     }
     return true;
@@ -204,7 +199,31 @@ bool loadZlibResource(HMODULE module, int resourceId, std::string &out,
 }
 
 std::vector<std::string> QuranData::translationKeys() {
-    return {kKeys[0], kKeys[1], kKeys[2], kKeys[3]};
+    return {kLegacyKeys[0], kLegacyKeys[1], kLegacyKeys[2], kLegacyKeys[3]};
+}
+
+std::vector<std::string> QuranData::translationKeyList() const {
+    std::vector<std::string> keys;
+    keys.reserve(m_translations.size());
+    for (const TranslationInfo &info : m_translations) {
+        if (!info.key.empty()) keys.push_back(info.key);
+    }
+    if (keys.empty()) return translationKeys();
+    return keys;
+}
+
+int QuranData::translationIndex(const std::string &key) const {
+    if (!key.empty()) {
+        for (size_t i = 0; i < m_translations.size(); ++i) {
+            if (m_translations[i].key == key) return static_cast<int>(i);
+        }
+    }
+    if (m_translations.empty()) {
+        for (int i = 0; i < 4; ++i) {
+            if (key == kLegacyKeys[i]) return i;
+        }
+    }
+    return -1;
 }
 
 bool QuranData::loadMetaFromJson(const std::string &json, std::string *error) {
@@ -221,16 +240,17 @@ bool QuranData::loadMetaFromJson(const std::string &json, std::string *error) {
         TranslationInfo info;
         if (parseTranslation(item, info)) m_translations.push_back(info);
     }
+    if (m_translations.empty()) {
+        if (error) *error = "meta must contain translations";
+        return false;
+    }
+    registerTranslationKeys(translationKeyList());
     for (const Json &item : root.get("suras").array()) {
         SuraInfo info;
         if (parseSuraInfo(item, info)) m_suras.push_back(info);
     }
     if (m_suras.size() != 114) {
         if (error) *error = "meta must contain 114 suras";
-        return false;
-    }
-    if (m_translations.size() != 4) {
-        if (error) *error = "meta must contain 4 translations";
         return false;
     }
     m_chunkStart.assign(116, 0);
@@ -298,9 +318,18 @@ bool QuranData::parseSuraJson(const std::string &json, Sura &out, std::string *e
         ayah.n = item.get("n").asInt();
         ayah.arabic = item.get("arabic").asString();
         ayah.translit = item.get("translit").asString();
-        ayah.kuliev = item.get("kuliev").asString();
-        ayah.abuadel = item.get("abuadel").asString();
-        ayah.ibn = item.get("ibn").asString();
+        for (const auto &field : item.object()) {
+            if (field.first == "n" || field.first == "arabic"
+                || field.first == "translit" || field.first == "saadi") {
+                continue;
+            }
+            if (!field.second.isString()) continue;
+            const std::string value = field.second.asString();
+            ayah.translations[field.first] = value;
+            if (field.first == "kuliev") ayah.kuliev = value;
+            else if (field.first == "abuadel") ayah.abuadel = value;
+            else if (field.first == "ibn") ayah.ibn = value;
+        }
         const Json &parts = item.get("saadi").get("parts");
         if (parts.isArray()) {
             ayah.saadi.reserve(parts.array().size());
@@ -354,7 +383,7 @@ bool QuranData::loadSuraChunk(int number, int chunkIndex, bool arabic,
         if (error) *error = "sura chunk index out of range";
         return false;
     }
-    const int layerIndex = translationIndexForKey(translationKey);
+    const int layerIndex = translationIndex(translationKey);
     if (translation && layerIndex < 0) {
         if (error) *error = "unknown translation key";
         return false;
@@ -402,7 +431,7 @@ bool QuranData::loadSuraView(int number, bool arabic, bool translit,
         if (error) *error = "sura number out of range";
         return false;
     }
-    const int layerIndex = translationIndexForKey(translationKey);
+    const int layerIndex = translationIndex(translationKey);
     if (translation && layerIndex < 0) {
         if (error) *error = "unknown translation key";
         return false;
@@ -424,8 +453,17 @@ bool QuranData::loadSuraView(int number, bool arabic, bool translit,
                 ayah.kuliev.clear();
                 ayah.abuadel.clear();
                 ayah.ibn.clear();
+                ayah.translations.clear();
                 ayah.saadi.clear();
             } else {
+                for (auto it = ayah.translations.begin();
+                     it != ayah.translations.end();) {
+                    if (it->first != translationKey) {
+                        it = ayah.translations.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
                 if (translationKey != "kuliev") ayah.kuliev.clear();
                 if (translationKey != "abuadel") ayah.abuadel.clear();
                 if (translationKey != "saadi") ayah.saadi.clear();
@@ -477,14 +515,20 @@ bool QuranData::loadSura(int number, Sura &out, std::string *error) const {
         }
         const int globalChunk =
             m_chunkStart[static_cast<size_t>(number)] + chunkIndex;
-        for (int index = 0; index < 4; ++index) {
+        const size_t layerCount = m_translations.empty()
+            ? static_cast<size_t>(4) : m_translations.size();
+        for (size_t index = 0; index < layerCount; ++index) {
+            const std::string key = m_translations.empty()
+                ? std::string(kLegacyKeys[index])
+                : m_translations[index].key;
             std::string json;
             const int resourceId = IDR_DATA_CHUNK_BASE
-                + (index + 1) * IDR_DATA_CHUNK_STRIDE + globalChunk;
+                + static_cast<int>(index + 1) * IDR_DATA_CHUNK_STRIDE
+                + globalChunk;
             if (!loadZlibResource(m_module, resourceId, json, error)) {
                 return false;
             }
-            if (!parseSuraLayerJson(json, kKeys[index], part, error)) {
+            if (!parseSuraLayerJson(json, key, part, error)) {
                 return false;
             }
         }
@@ -497,7 +541,9 @@ bool QuranData::loadSura(int number, Sura &out, std::string *error) const {
 
 bool QuranData::loadSearchPackJson(int index, std::string &out,
                                    std::string *error) const {
-    if (index < 0 || index > 3) {
+    const int packCount = m_translations.empty()
+        ? 4 : static_cast<int>(m_translations.size());
+    if (index < 0 || index >= packCount) {
         if (error) *error = "search pack index out of range";
         return false;
     }

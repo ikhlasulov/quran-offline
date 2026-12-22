@@ -104,11 +104,11 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -lc '
     APP_PID=$!
     for i in $(seq 1 40); do
         sleep 0.5
-        if xdotool search --name "Священный Коран" >/dev/null 2>&1; then break; fi
+        if xdotool search --name "The Noble Quran" >/dev/null 2>&1; then break; fi
     done
     sleep 2
     shot tests/out/app.png
-    WID=$(xdotool search --name "Священный Коран" | head -n 1 || true)
+    WID=$(xdotool search --name "The Noble Quran" | head -n 1 || true)
     if [ -n "$WID" ]; then
         xdotool windowfocus --sync "$WID" 2>/dev/null || xdotool windowactivate --sync "$WID" 2>/dev/null || true
         # Search tab: empty state with SysLink examples.

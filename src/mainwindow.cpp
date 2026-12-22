@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "data_ids.h"
+#include "localize.h"
 #include "resource.h"
 #include "util.h"
 
@@ -21,24 +22,50 @@
 
 namespace {
 
-const wchar_t *const kWindowTitle = L"Священный Коран";
+const wchar_t *const kAppName = L"The Noble Quran";
 const UINT kLazyLoadMessage = WM_APP + 41;
 const UINT kSearchDoneMessage = WM_APP + 42;
 const UINT kSearchProgressMessage = WM_APP + 43;
 
-const wchar_t *const kSearchHint =
-    L"Несколько слов через пробел — должны встретиться все. "
-    L"Регистр и «ё/е» не важны.";
-const wchar_t *const kSearchPrompt =
-    L"Введите слово или фразу и нажмите „Найти“.";
-const wchar_t *const kSearchBusy = L"Поиск…";
-const wchar_t *const kSearchNotFound =
-    L"Ничего не найдено. Измените запрос или выберите другой перевод.";
-const wchar_t *const kSearchExamplesLink =
-    L"Например: <a href=\"#0\">милосерд</a> · "
-    L"<a href=\"#1\">прощение</a> · <a href=\"#2\">Аллах</a>";
-const wchar_t *const kSearchExamples[3] = {L"милосерд", L"прощение",
-                                           L"Аллах"};
+std::wstring searchHintText() {
+    return tr(L"Несколько слов через пробел — должны встретиться все. "
+              L"Регистр и «ё/е» не важны.",
+              L"Separate words with spaces; all must match. "
+              L"Case and ё/е are ignored.");
+}
+
+std::wstring searchPromptText() {
+    return tr(L"Введите слово или фразу и нажмите „Найти“.",
+              L"Enter a word or phrase and click “Search”.");
+}
+
+std::wstring searchBusyText() {
+    return tr(L"Поиск…", L"Searching…");
+}
+
+std::wstring searchNotFoundText() {
+    return tr(L"Ничего не найдено. Измените запрос или выберите другой перевод.",
+              L"Nothing found. Change the query or choose another translation.");
+}
+
+const wchar_t *searchExamplesLinkText() {
+    return uiEnglish()
+        ? L"Examples: <a href=\"#0\">merciful</a> · "
+          L"<a href=\"#1\">forgiveness</a> · "
+          L"<a href=\"#2\">Allah</a>"
+        : L"Например: <a href=\"#0\">милосерд</a> · "
+          L"<a href=\"#1\">прощение</a> · "
+          L"<a href=\"#2\">Аллах</a>";
+}
+
+const wchar_t *searchExampleQuery(int index) {
+    static const wchar_t *const ru[3] = {L"милосерд", L"прощение",
+                                         L"Аллах"};
+    static const wchar_t *const en[3] = {L"merciful", L"forgiveness",
+                                         L"Allah"};
+    if (index < 0 || index >= 3) return L"";
+    return uiEnglish() ? en[index] : ru[index];
+}
 
 #ifndef WC_LINK
 #define WC_LINK L"SysLink"
@@ -113,6 +140,7 @@ void addListRow(HWND list, int row, const std::vector<std::wstring> &values) {
 }
 
 std::wstring ayahWord(int count) {
+    if (uiEnglish()) return count == 1 ? L"ayah" : L"ayahs";
     const int mod100 = count % 100;
     const int mod10 = count % 10;
     if (mod100 >= 11 && mod100 <= 14) return L"аятов";
@@ -254,7 +282,7 @@ bool MainWindow::create(int showCommand) {
     if (screen) ReleaseDC(nullptr, screen);
 
     m_hwnd = CreateWindowExW(
-        0, className(), kWindowTitle, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
+        0, className(), kAppName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
         y, width, height, nullptr, menu, m_instance, this);
     if (!m_hwnd) {
         if (menu) DestroyMenu(menu);
@@ -307,6 +335,7 @@ bool MainWindow::onCreate() {
 
     if (!m_richEditReady) m_richEditReady = loadRichEditLibrary();
     createControls();
+    updateMenuTexts();
     applyFonts();
     applyTabOrder();
     populateSuraList();
@@ -382,11 +411,12 @@ void MainWindow::createControls() {
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS, 0, 0, 0, 0,
         m_hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_TAB)),
         m_instance, nullptr);
-    const wchar_t *tabTitles[2] = {L"Чтение", L"Поиск"};
+    std::wstring tabTitles[2] = {tr(L"Чтение", L"Reading"),
+                                 tr(L"Поиск", L"Search")};
     for (int i = 0; i < 2; ++i) {
         TCITEMW item{};
         item.mask = TCIF_TEXT;
-        item.pszText = const_cast<wchar_t *>(tabTitles[i]);
+        item.pszText = const_cast<wchar_t *>(tabTitles[i].c_str());
         TabCtrl_InsertItem(m_tab, i, &item);
     }
     TabCtrl_SetCurSel(m_tab, m_tabIndex);
@@ -438,14 +468,15 @@ void MainWindow::createControls() {
     };
 
     // Reading tab: sidebar ---------------------------------------------------
-    m_suraHeading =
-        createStatic(L"Суры", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
-                     IDC_SURA_HEADING);
-    m_filterLabel =
-        createStatic(L"Фильтр:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
-                     IDC_FILTER_LABEL);
-    m_suraFilterEdit = createEdit(IDC_SURA_FILTER, L"номер или название",
-                                  80, false);
+    m_suraHeading = createStatic(
+        tr(L"Суры", L"Suras").c_str(),
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, IDC_SURA_HEADING);
+    m_filterLabel = createStatic(
+        tr(L"Фильтр:", L"Filter:").c_str(),
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, IDC_FILTER_LABEL);
+    m_suraFilterEdit = createEdit(
+        IDC_SURA_FILTER,
+        tr(L"номер или название", L"number or name").c_str(), 80, false);
     if (m_suraFilterEdit) {
         SetWindowSubclass(m_suraFilterEdit, &enterSubclassProc, 1,
                           IDC_SURA_FILTER_ACTIVATE);
@@ -463,8 +494,12 @@ void MainWindow::createControls() {
         m_instance, nullptr);
     ListView_SetExtendedListViewStyle(
         m_suraList, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    addListColumn(m_suraList, 0, L"№", 36, LVCFMT_RIGHT);
-    addListColumn(m_suraList, 1, L"Сура", 180);
+    {
+        const std::wstring numberTitle = tr(L"№", L"No.");
+        const std::wstring suraTitle = tr(L"Сура", L"Sura");
+        addListColumn(m_suraList, 0, numberTitle.c_str(), 36, LVCFMT_RIGHT);
+        addListColumn(m_suraList, 1, suraTitle.c_str(), 180);
+    }
 
     // Reading tab: main area ------------------------------------------------
     m_suraTitle = createStatic(L"", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE
@@ -473,11 +508,13 @@ void MainWindow::createControls() {
     m_suraMeta = createStatic(L"", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE
                                       | SS_ENDELLIPSIS,
                               IDC_SURA_META);
-    m_btnPrevSura = createButton(IDC_READ_PREV, L"‹ Сура");
-    m_btnNextSura = createButton(IDC_READ_NEXT, L"Сура ›");
-    m_lblTranslation = createStatic(L"Перевод:", SS_LEFT | SS_NOPREFIX
-                                                    | SS_CENTERIMAGE,
-                                    IDC_LABEL_TRANSLATION);
+    m_btnPrevSura = createButton(
+        IDC_READ_PREV, tr(L"‹ Сура", L"‹ Sura").c_str());
+    m_btnNextSura = createButton(
+        IDC_READ_NEXT, tr(L"Сура ›", L"Sura ›").c_str());
+    m_lblTranslation = createStatic(
+        tr(L"Перевод:", L"Translation:").c_str(),
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, IDC_LABEL_TRANSLATION);
     m_comboTranslation = createCombo(IDC_COMBO_TRANSLATION);
     if (m_comboTranslation) {
         std::vector<std::wstring> titles;
@@ -492,27 +529,30 @@ void MainWindow::createControls() {
     m_reader = createReaderWindow(emptyReaderRect, true);
 
     // Search tab: one full-width column -------------------------------------
-    m_lblQuery =
-        createStatic(L"Найти:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
-                     IDC_LABEL_QUERY);
-    m_searchEdit =
-        createEdit(IDC_SEARCH_EDIT, L"Слово или часть слова…", 200, false);
+    m_lblQuery = createStatic(
+        tr(L"Найти:", L"Find:").c_str(),
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE, IDC_LABEL_QUERY);
+    m_searchEdit = createEdit(
+        IDC_SEARCH_EDIT,
+        tr(L"Слово или часть слова…", L"Word or part of a word…").c_str(),
+        200, false);
     if (m_searchEdit) {
         SetWindowSubclass(m_searchEdit, &enterSubclassProc, 1,
                           IDC_SEARCH_BUTTON);
     }
-    m_searchButton =
-        createButton(IDC_SEARCH_BUTTON, L"Найти", true);
+    m_searchButton = createButton(
+        IDC_SEARCH_BUTTON, tr(L"Найти", L"Search").c_str(), true);
     m_searchScopeLabel = createStatic(
-        L"Перевод:", SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
+        tr(L"Перевод:", L"Translation:").c_str(),
+        SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE,
         IDC_LABEL_SEARCH_TRANSLATION);
     m_searchTranslation = createCombo(IDC_SEARCH_TRANSLATION);
-    m_searchHint = createStatic(kSearchHint, SS_LEFT | SS_NOPREFIX,
-                                IDC_SEARCH_HINT);
-    m_searchEmpty = createStatic(kSearchPrompt, SS_LEFT | SS_NOPREFIX,
-                                 IDC_SEARCH_EMPTY);
+    m_searchHint = createStatic(searchHintText().c_str(),
+                                SS_LEFT | SS_NOPREFIX, IDC_SEARCH_HINT);
+    m_searchEmpty = createStatic(searchPromptText().c_str(),
+                                 SS_LEFT | SS_NOPREFIX, IDC_SEARCH_EMPTY);
     m_searchExamplesLink = CreateWindowExW(
-        0, WC_LINK, kSearchExamplesLink,
+        0, WC_LINK, searchExamplesLinkText(),
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS, 0, 0, 0, 0,
         m_hwnd,
         reinterpret_cast<HMENU>(
@@ -528,9 +568,14 @@ void MainWindow::createControls() {
     m_hasVirtualSearchList = m_searchList != nullptr;
     ListView_SetExtendedListViewStyle(
         m_searchList, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    addListColumn(m_searchList, 0, L"Аят", 70);
-    addListColumn(m_searchList, 1, L"Перевод", 160);
-    addListColumn(m_searchList, 2, L"Фрагмент", 400);
+    {
+        const std::wstring ayahTitle = tr(L"Аят", L"Ayah");
+        const std::wstring transTitle = tr(L"Перевод", L"Translation");
+        const std::wstring snippetTitle = tr(L"Фрагмент", L"Snippet");
+        addListColumn(m_searchList, 0, ayahTitle.c_str(), 70);
+        addListColumn(m_searchList, 1, transTitle.c_str(), 160);
+        addListColumn(m_searchList, 2, snippetTitle.c_str(), 400);
+    }
 
     m_status = CreateWindowExW(
         0, STATUSCLASSNAMEW, L"", WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP, 0, 0,
@@ -694,9 +739,9 @@ void MainWindow::updateSearchVisibility() {
 void MainWindow::setSearchState(SearchState state) {
     m_searchState = state;
     if (m_searchEmpty) {
-        const wchar_t *text = kSearchPrompt;
-        if (state == SearchState::Running) text = kSearchBusy;
-        else if (state == SearchState::Empty) text = kSearchNotFound;
+        std::wstring text = searchPromptText();
+        if (state == SearchState::Running) text = searchBusyText();
+        else if (state == SearchState::Empty) text = searchNotFoundText();
         setControlText(m_searchEmpty, text);
     }
     updateSearchVisibility();
@@ -784,12 +829,16 @@ void MainWindow::layoutReading(const RECT &inner) {
     if (w <= 0 || h <= 0) return;
 
     HDC dc = GetDC(m_hwnd);
+    const std::wstring filterLabelText = tr(L"Фильтр:", L"Filter:");
+    const std::wstring transLabelText = tr(L"Перевод:", L"Translation:");
+    const std::wstring prevMeasureText = tr(L"‹ Сура 114", L"‹ Sura 114");
+    const std::wstring nextMeasureText = tr(L"Сура 114 ›", L"Sura 114 ›");
     const int fontHeight = dc ? measureFontHeight(dc, m_font) : sx(15);
     const int headingH = dc ? measureFontHeight(dc, m_boldFont) : sx(17);
     const int filterLabelW =
-        dc ? measureTextWidth(dc, m_font, L"Фильтр:") + sx(6) : sx(58);
+        dc ? measureTextWidth(dc, m_font, filterLabelText) + sx(6) : sx(58);
     const int transLabelW =
-        dc ? measureTextWidth(dc, m_font, L"Перевод:") + sx(6) : sx(64);
+        dc ? measureTextWidth(dc, m_font, transLabelText) + sx(6) : sx(64);
     int maxTransW = sx(140);
     if (dc && m_quran) {
         for (const std::wstring &title : translationTitles(*m_quran)) {
@@ -803,9 +852,8 @@ void MainWindow::layoutReading(const RECT &inner) {
     int prevTextW = sx(70);
     int nextTextW = sx(70);
     if (dc) {
-        prevTextW =
-            measureTextWidth(dc, m_font, L"‹ Сура 114");
-        nextTextW = measureTextWidth(dc, m_font, L"Сура 114 ›");
+        prevTextW = measureTextWidth(dc, m_font, prevMeasureText);
+        nextTextW = measureTextWidth(dc, m_font, nextMeasureText);
     }
     if (dc) ReleaseDC(m_hwnd, dc);
 
@@ -874,15 +922,22 @@ void MainWindow::layoutSearch(const RECT &inner) {
     if (w <= 0 || h <= 0) return;
 
     HDC dc = GetDC(m_hwnd);
+    const std::wstring queryLabelText = tr(L"Найти:", L"Find:");
+    const std::wstring scopeLabelText = tr(L"Перевод:", L"Translation:");
+    const std::wstring allTranslationsText =
+        tr(L"Все переводы", L"All translations");
+    const std::wstring searchButtonText = tr(L"Найти", L"Search");
+    const std::wstring cancelButtonText = tr(L"Отмена", L"Cancel");
+    const std::wstring hintText = searchHintText();
     const int fontHeight = dc ? measureFontHeight(dc, m_font) : sx(15);
     const int queryLabelW =
-        dc ? measureTextWidth(dc, m_font, L"Найти:") + sx(7) : sx(53);
+        dc ? measureTextWidth(dc, m_font, queryLabelText) + sx(7) : sx(53);
     const int scopeLabelW =
-        dc ? measureTextWidth(dc, m_font, L"Перевод:") + sx(7) : sx(65);
+        dc ? measureTextWidth(dc, m_font, scopeLabelText) + sx(7) : sx(65);
     int maxScopeW = sx(120);
     if (dc) {
-        maxScopeW = std::max(maxScopeW,
-                             measureTextWidth(dc, m_font, L"Все переводы"));
+        maxScopeW = std::max(
+            maxScopeW, measureTextWidth(dc, m_font, allTranslationsText));
         if (m_quran) {
             for (const std::wstring &title : translationTitles(*m_quran)) {
                 maxScopeW = std::max(maxScopeW,
@@ -891,12 +946,12 @@ void MainWindow::layoutSearch(const RECT &inner) {
         }
     }
     const int buttonTextW = dc
-        ? std::max(measureTextWidth(dc, m_font, L"Найти"),
-                   measureTextWidth(dc, m_font, L"Отмена"))
+        ? std::max(measureTextWidth(dc, m_font, searchButtonText),
+                   measureTextWidth(dc, m_font, cancelButtonText))
         : sx(60);
     const int hintH = dc ? std::max(fontHeight + sx(2),
                                     measureWrappedHeight(dc, m_font,
-                                                         kSearchHint, w - sx(22)))
+                                                         hintText, w - sx(22)))
                          : sx(20);
     int emptyH = fontHeight + sx(2);
     if (dc && m_searchEmpty) {
@@ -977,7 +1032,8 @@ void MainWindow::updateSearchColumns() {
         for (const std::wstring &title : translationTitles(*m_quran)) {
             maxTitleW = std::max(
                 maxTitleW,
-                measureTextWidth(dc, m_font, title + L" (сноска)"));
+                measureTextWidth(dc, m_font,
+                                 title + tr(L" (сноска)", L" (footnote)")));
         }
     }
     if (dc) ReleaseDC(m_hwnd, dc);
@@ -1012,15 +1068,198 @@ void MainWindow::showTab(int index, bool focusTab) {
     }
 }
 
+std::vector<std::string> MainWindow::uiTranslationKeys() const {
+    if (m_quran) {
+        std::vector<std::string> keys = m_quran->translationKeyList();
+        if (!keys.empty()) return keys;
+    }
+    return QuranData::translationKeys();
+}
+
+void MainWindow::updateMenuTexts() {
+    if (!m_hwnd) return;
+    HMENU menu = GetMenu(m_hwnd);
+    if (!menu) return;
+    auto setText = [](HMENU parent, UINT item, BOOL byPosition,
+                      const std::wstring &text) {
+        MENUITEMINFOW info{};
+        info.cbSize = sizeof(info);
+        info.fMask = MIIM_STRING;
+        info.dwTypeData = const_cast<wchar_t *>(text.c_str());
+        SetMenuItemInfoW(parent, item, byPosition, &info);
+    };
+    auto setPopup = [&](int pos, const wchar_t *ru, const wchar_t *en) {
+        setText(menu, static_cast<UINT>(pos), TRUE, tr(ru, en));
+    };
+    auto setItem = [&](int popupPos, UINT id, const wchar_t *ru,
+                       const wchar_t *en) {
+        HMENU sub = GetSubMenu(menu, popupPos);
+        if (!sub) return;
+        setText(sub, id, FALSE, tr(ru, en));
+    };
+
+    setPopup(0, L"&Сура", L"&Sura");
+    setItem(0, IDM_PREV_SURA, L"&Предыдущая", L"&Previous");
+    setItem(0, IDM_NEXT_SURA, L"С&ледующая", L"&Next");
+    setItem(0, IDM_RANDOM_AYAH, L"Случайный &аят", L"Random &Ayah");
+    setItem(0, IDM_EXIT, L"В&ыход", L"E&xit");
+
+    setPopup(1, L"П&равка", L"&Edit");
+    setItem(1, IDM_FOCUS_SEARCH, L"&Найти\tCtrl+F", L"&Find\tCtrl+F");
+    setItem(1, IDM_GOTO_AYAH, L"Перейти &к аяту…\tCtrl+G",
+            L"&Go to Ayah…\tCtrl+G");
+
+    setPopup(2, L"П&еревод", L"&Translation");
+    HMENU transMenu = GetSubMenu(menu, 2);
+    if (transMenu) {
+        while (GetMenuItemCount(transMenu) > 0) {
+            DeleteMenu(transMenu, 0, MF_BYPOSITION);
+        }
+        const std::vector<std::string> keys = uiTranslationKeys();
+        const size_t maxItems = 100;
+        for (size_t i = 0; i < keys.size() && i < maxItems; ++i) {
+            const std::string &key = keys[i];
+            std::wstring label;
+            if (key == "kuliev") {
+                label = tr(L"Эльмир &Кулиев", L"Elmir &Kuliev");
+            } else if (key == "abuadel") {
+                label = tr(L"&Абу Адель", L"&Abu Adel");
+            } else if (key == "saadi") {
+                label = tr(L"&Толкование ас-Саади",
+                           L"As-&Saadi Commentary");
+            } else if (key == "ibn") {
+                label = tr(L"&Ибн Касир", L"&Ibn Kathir");
+            } else {
+                const TranslationInfo *info =
+                    m_quran ? m_quran->translation(key) : nullptr;
+                label = info && !info->title.empty() ? wide(info->title)
+                                                     : wide(key);
+            }
+            AppendMenuW(transMenu, MF_STRING,
+                        IDM_TRANS_BASE + static_cast<UINT>(i),
+                        label.c_str());
+        }
+    }
+
+    setPopup(3, L"&Вид", L"&View");
+    setItem(3, IDM_VIEW_ARABIC, L"&Арабский", L"&Arabic");
+    setItem(3, IDM_VIEW_TRANSLATION, L"&Перевод", L"&Translation");
+    setItem(3, IDM_VIEW_TRANSLIT, L"&Транслитерация",
+            L"&Transliteration");
+    setItem(3, IDM_TOGGLE_FOOTNOTES, L"С&носки ас-Саади",
+            L"&As-Saadi Footnotes");
+    setItem(3, IDM_SETTINGS, L"&Настройки…", L"&Settings…");
+
+    setPopup(4, L"С&правка", L"&Help");
+    setItem(4, IDM_ABOUT_TRANSLATES, L"О &переводах",
+            L"About &Translations");
+    setItem(4, IDM_ABOUT, L"&О программе\tF1", L"&About\tF1");
+
+    DrawMenuBar(m_hwnd);
+    updateMenuChecks();
+}
+
+void MainWindow::updateColumnTitles() {
+    auto setColumn = [](HWND list, int index, const std::wstring &text) {
+        if (!list) return;
+        LVCOLUMNW column{};
+        column.mask = LVCF_TEXT;
+        column.iSubItem = index;
+        column.pszText = const_cast<wchar_t *>(text.c_str());
+        ListView_SetColumn(list, index, &column);
+    };
+    setColumn(m_suraList, 0, tr(L"№", L"No."));
+    setColumn(m_suraList, 1, tr(L"Сура", L"Sura"));
+    setColumn(m_searchList, 0, tr(L"Аят", L"Ayah"));
+    setColumn(m_searchList, 1, tr(L"Перевод", L"Translation"));
+    setColumn(m_searchList, 2, tr(L"Фрагмент", L"Snippet"));
+}
+
+void MainWindow::retranslateUi() {
+    if (!m_hwnd) return;
+    updateMenuTexts();
+
+    if (m_tab) {
+        std::wstring titles[2] = {tr(L"Чтение", L"Reading"),
+                                  tr(L"Поиск", L"Search")};
+        for (int i = 0; i < 2; ++i) {
+            TCITEMW item{};
+            item.mask = TCIF_TEXT;
+            item.pszText = const_cast<wchar_t *>(titles[i].c_str());
+            TabCtrl_SetItem(m_tab, i, &item);
+        }
+    }
+    setControlText(m_suraHeading, tr(L"Суры", L"Suras"));
+    setControlText(m_filterLabel, tr(L"Фильтр:", L"Filter:"));
+    if (m_suraFilterEdit) {
+        const std::wstring cue = tr(L"номер или название",
+                                    L"number or name");
+        SendMessageW(m_suraFilterEdit, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(cue.c_str()));
+    }
+    setControlText(m_lblTranslation, tr(L"Перевод:", L"Translation:"));
+    setControlText(m_lblQuery, tr(L"Найти:", L"Find:"));
+    if (m_searchEdit) {
+        const std::wstring cue = tr(L"Слово или часть слова…",
+                                    L"Word or part of a word…");
+        SendMessageW(m_searchEdit, EM_SETCUEBANNER, TRUE,
+                     reinterpret_cast<LPARAM>(cue.c_str()));
+    }
+    setControlText(m_searchScopeLabel, tr(L"Перевод:", L"Translation:"));
+    setControlText(m_searchHint, searchHintText());
+    setControlText(m_searchExamplesLink, searchExamplesLinkText());
+    setControlText(m_searchButton,
+                   m_searchJob ? tr(L"Отмена", L"Cancel")
+                               : tr(L"Найти", L"Search"));
+    if (m_searchEmpty) {
+        std::wstring text = searchPromptText();
+        if (m_searchState == SearchState::Running) text = searchBusyText();
+        else if (m_searchState == SearchState::Empty) {
+            text = searchNotFoundText();
+        }
+        setControlText(m_searchEmpty, text);
+    }
+    updateColumnTitles();
+
+    if (m_searchTranslation) {
+        const int selected = static_cast<int>(
+            SendMessageW(m_searchTranslation, CB_GETCURSEL, 0, 0));
+        populateSearchCombo();
+        if (selected >= 0) {
+            SendMessageW(m_searchTranslation, CB_SETCURSEL,
+                         static_cast<WPARAM>(selected), 0);
+        }
+    }
+
+    updateSuraHeader();
+    updateSuraNavButtons();
+    populateSuraList();
+    refreshSuraListSelection();
+    refreshWindowTitle();
+    updateStatusBar();
+    updateMenuChecks();
+    layout();
+    RedrawWindow(m_hwnd, nullptr, nullptr,
+                 RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
 void MainWindow::updateMenuChecks() {
     if (!m_hwnd || !m_settings) return;
     HMENU menu = GetMenu(m_hwnd);
     if (!menu) return;
-    UINT transId = IDM_TRANS_KULIEV;
-    if (m_settings->translation == "abuadel") transId = IDM_TRANS_ABUADEL;
-    else if (m_settings->translation == "saadi") transId = IDM_TRANS_SAADI;
-    else if (m_settings->translation == "ibn") transId = IDM_TRANS_IBN;
-    CheckMenuRadioItem(menu, IDM_TRANS_KULIEV, IDM_TRANS_IBN, transId,
+    const std::vector<std::string> keys = uiTranslationKeys();
+    size_t transIndex = 0;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] == m_settings->translation) {
+            transIndex = i;
+            break;
+        }
+    }
+    const UINT firstTransId = IDM_TRANS_BASE;
+    const UINT lastTransId = firstTransId
+        + static_cast<UINT>(std::max<size_t>(1, keys.size()) - 1);
+    const UINT transId = firstTransId + static_cast<UINT>(transIndex);
+    CheckMenuRadioItem(menu, firstTransId, lastTransId, transId,
                        MF_BYCOMMAND);
     CheckMenuItem(menu, IDM_VIEW_ARABIC,
                   MF_BYCOMMAND
@@ -1053,7 +1292,7 @@ void MainWindow::updateMenuState() {
 
 void MainWindow::updateReadingCombos() {
     if (!m_settings) return;
-    const std::vector<std::string> keys = QuranData::translationKeys();
+    const std::vector<std::string> keys = uiTranslationKeys();
     int transIndex = 0;
     for (size_t i = 0; i < keys.size(); ++i) {
         if (keys[i] == m_settings->translation) {
@@ -1094,8 +1333,10 @@ void MainWindow::populateSuraList() {
         m_visibleSuras.push_back(info.number);
     }
     setControlText(m_suraCount,
-                   L"Показано: " + std::to_wstring(m_visibleSuras.size())
-                       + L" из " + std::to_wstring(suras.size()));
+                   tr(L"Показано: ", L"Shown: ")
+                       + std::to_wstring(m_visibleSuras.size())
+                       + tr(L" из ", L" of ")
+                       + std::to_wstring(suras.size()));
     m_suppressListEvents = previous;
 }
 
@@ -1139,31 +1380,36 @@ void MainWindow::updateSuraHeader() {
 
     std::wstring meta = std::to_wstring(info->ayahCount) + L" "
         + ayahWord(info->ayahCount);
-    if (info->revelation == "medinan") meta += L" · мединская";
-    else if (info->revelation == "meccan") meta += L" · мекканская";
+    if (info->revelation == "medinan") {
+        meta += tr(L" · мединская", L" · Medinan");
+    } else if (info->revelation == "meccan") {
+        meta += tr(L" · мекканская", L" · Meccan");
+    }
     setControlText(m_suraMeta, meta);
 }
 
 void MainWindow::updateSuraNavButtons() {
     if (m_btnPrevSura) {
         if (m_currentSuraNumber > 1) {
-            const std::wstring text =
-                L"‹ Сура " + std::to_wstring(m_currentSuraNumber - 1);
+            const std::wstring text = tr(L"‹ Сура ", L"‹ Sura ")
+                + std::to_wstring(m_currentSuraNumber - 1);
             SetWindowTextW(m_btnPrevSura, text.c_str());
             EnableWindow(m_btnPrevSura, TRUE);
         } else {
-            SetWindowTextW(m_btnPrevSura, L"‹ Сура");
+            const std::wstring text = tr(L"‹ Сура", L"‹ Sura");
+            SetWindowTextW(m_btnPrevSura, text.c_str());
             EnableWindow(m_btnPrevSura, FALSE);
         }
     }
     if (m_btnNextSura) {
         if (m_currentSuraNumber > 0 && m_currentSuraNumber < 114) {
-            const std::wstring text =
-                L"Сура " + std::to_wstring(m_currentSuraNumber + 1) + L" ›";
+            const std::wstring text = tr(L"Сура ", L"Sura ")
+                + std::to_wstring(m_currentSuraNumber + 1) + L" ›";
             SetWindowTextW(m_btnNextSura, text.c_str());
             EnableWindow(m_btnNextSura, TRUE);
         } else {
-            SetWindowTextW(m_btnNextSura, L"Сура ›");
+            const std::wstring text = tr(L"Сура ›", L"Sura ›");
+            SetWindowTextW(m_btnNextSura, text.c_str());
             EnableWindow(m_btnNextSura, FALSE);
         }
     }
@@ -1173,13 +1419,13 @@ void MainWindow::updateSuraNavButtons() {
 void MainWindow::populateSearchCombo() {
     if (!m_searchTranslation || !m_quran) return;
     std::vector<std::wstring> titles = translationTitles(*m_quran);
-    titles.push_back(L"Все переводы");
+    titles.push_back(tr(L"Все переводы", L"All translations"));
     SendMessageW(m_searchTranslation, CB_RESETCONTENT, 0, 0);
     for (const std::wstring &title : titles) {
         SendMessageW(m_searchTranslation, CB_ADDSTRING, 0,
                      reinterpret_cast<LPARAM>(title.c_str()));
     }
-    const std::vector<std::string> keys = QuranData::translationKeys();
+    const std::vector<std::string> keys = uiTranslationKeys();
     int selected = 0;
     if (m_settings) {
         for (size_t i = 0; i < keys.size(); ++i) {
@@ -1201,23 +1447,23 @@ void MainWindow::updateStatusBar() {
             const SuraInfo *info =
                 m_quran ? m_quran->suraInfo(m_currentSuraNumber) : nullptr;
             const int total = info && info->ayahCount > 0 ? info->ayahCount : 0;
-            text = L"Аят " + std::to_wstring(m_currentAyah) + L" из "
-                + std::to_wstring(total);
+            text = tr(L"Аят ", L"Ayah ") + std::to_wstring(m_currentAyah)
+                + tr(L" из ", L" of ") + std::to_wstring(total);
         }
     } else {
         switch (m_searchState) {
         case SearchState::Idle:
-            text = L"Введите запрос";
+            text = tr(L"Введите запрос", L"Enter a query");
             break;
         case SearchState::Running:
-            text = L"Поиск…";
+            text = tr(L"Поиск…", L"Searching…");
             break;
         case SearchState::Found:
-            text = L"Найдено: "
+            text = tr(L"Найдено: ", L"Found: ")
                 + std::to_wstring(m_searchResults.size());
             break;
         case SearchState::Empty:
-            text = L"Ничего не найдено";
+            text = tr(L"Ничего не найдено", L"Nothing found");
             break;
         }
     }
@@ -1227,15 +1473,16 @@ void MainWindow::updateStatusBar() {
 
 void MainWindow::refreshWindowTitle() {
     if (!m_hwnd) return;
-    std::wstring title = kWindowTitle;
+    std::wstring title = kAppName;
     if (m_hasSura) {
         const SuraInfo *info =
             m_quran ? m_quran->suraInfo(m_currentSuraNumber) : nullptr;
         std::wstring name;
         if (info && !info->nameTranslit.empty()) name = wide(info->nameTranslit);
         else if (info && !info->nameRussian.empty()) name = wide(info->nameRussian);
-        else name = L"Сура " + std::to_wstring(m_currentSuraNumber);
-        title = name + L" — " + kWindowTitle;
+        else name = tr(L"Сура ", L"Sura ")
+            + std::to_wstring(m_currentSuraNumber);
+        title = name + L" — " + kAppName;
     }
     SetWindowTextW(m_hwnd, title.c_str());
 }
@@ -1336,10 +1583,11 @@ void MainWindow::openSura(int number, int targetAyah,
                                     options.showTranslation,
                                     options.translationKey, part, &error)) {
             const std::wstring message =
-                L"Не удалось загрузить суру " + std::to_wstring(number)
-                + L".\n"
+                tr(L"Не удалось загрузить суру ",
+                   L"Could not load sura ")
+                + std::to_wstring(number) + L".\n"
                 + (error.empty() ? std::wstring() : wide(error));
-            MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+            MessageBoxW(m_hwnd, message.c_str(), kAppName,
                         MB_OK | MB_ICONERROR);
             return;
         }
@@ -1416,10 +1664,11 @@ void MainWindow::rerender(bool preservePosition) {
                                         options.translationKey, part,
                                         &error)) {
                 const std::wstring message =
-                    L"Не удалось загрузить суру "
+                    tr(L"Не удалось загрузить суру ",
+                       L"Could not load sura ")
                     + std::to_wstring(m_currentSuraNumber) + L".\n"
                     + (error.empty() ? std::wstring() : wide(error));
-                MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+                MessageBoxW(m_hwnd, message.c_str(), kAppName,
                             MB_OK | MB_ICONERROR);
                 return;
             }
@@ -1516,6 +1765,8 @@ void MainWindow::showSettingsDialog() {
     const AppSettings before = *m_settings;
     if (!::showSettingsDialog(host)) return;
     m_settings->clamp();
+    const bool languageChanged =
+        before.language != m_settings->language;
     const bool translationChanged =
         before.translation != m_settings->translation;
     const bool changed = translationChanged
@@ -1525,11 +1776,13 @@ void MainWindow::showSettingsDialog() {
         || before.arabicSize != m_settings->arabicSize
         || before.translationSize != m_settings->translationSize
         || before.footnotes != m_settings->footnotes;
+    if (languageChanged) setUiLanguage(m_settings->language);
     updateReadingCombos();
     updateMenuChecks();
     if (translationChanged) populateSearchCombo();
     if (changed) rerender(true);
     saveSettings();
+    if (languageChanged) retranslateUi();
 }
 
 void MainWindow::openRandomAyah() {
@@ -1594,7 +1847,8 @@ void MainWindow::finishSearch(SearchJob *job) {
     m_searchJob = nullptr;
     if (m_searchButton) {
         EnableWindow(m_searchButton, TRUE);
-        SetWindowTextW(m_searchButton, L"Найти");
+        SetWindowTextW(m_searchButton,
+                       tr(L"Найти", L"Search").c_str());
     }
     const bool cancelled = job->cancelled.load();
     if (!cancelled && job->ok) {
@@ -1623,9 +1877,10 @@ void MainWindow::finishSearch(SearchJob *job) {
         m_searchResults.clear();
         ListView_SetItemCountEx(m_searchList, 0, 0);
         setSearchState(SearchState::Idle);
-        const std::wstring message = L"Не удалось выполнить поиск.\n"
+        const std::wstring message = tr(L"Не удалось выполнить поиск.\n",
+                                        L"Search failed.\n")
             + (job->error.empty() ? std::wstring() : wide(job->error));
-        MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+        MessageBoxW(m_hwnd, message.c_str(), kAppName,
                     MB_OK | MB_ICONERROR);
     }
     delete job;
@@ -1649,7 +1904,9 @@ void MainWindow::doSearch() {
     }
     const int sel = static_cast<int>(
         SendMessageW(m_searchTranslation, CB_GETCURSEL, 0, 0));
-    const int translationIndex = (sel >= 0 && sel < 4) ? sel : -1;
+    const int keyCount = static_cast<int>(uiTranslationKeys().size());
+    const int translationIndex =
+        (sel >= 0 && sel < keyCount) ? sel : -1;
     SearchJob *job = new SearchJob;
     job->window = this;
     job->query = utf8(query);
@@ -1660,7 +1917,7 @@ void MainWindow::doSearch() {
     ListView_SetItemCountEx(m_searchList, 0, 0);
     setSearchState(SearchState::Running);
     if (m_searchButton) {
-        SetWindowTextW(m_searchButton, L"Отмена");
+        SetWindowTextW(m_searchButton, tr(L"Отмена", L"Cancel").c_str());
         EnableWindow(m_searchButton, TRUE);
     }
     m_searchThread = CreateThread(nullptr, 0, &MainWindow::searchThreadProc,
@@ -1668,12 +1925,18 @@ void MainWindow::doSearch() {
     if (!m_searchThread) {
         m_searchJob = nullptr;
         delete job;
-        if (m_searchButton) SetWindowTextW(m_searchButton, L"Найти");
+        if (m_searchButton) {
+            SetWindowTextW(m_searchButton, tr(L"Найти", L"Search").c_str());
+        }
         setSearchState(SearchState::Idle);
-        MessageBoxW(m_hwnd,
-                    L"Не удалось запустить поиск.\n"
-                    L"Закройте программу и запустите её снова.",
-                    kWindowTitle, MB_OK | MB_ICONERROR);
+        MessageBoxW(
+            m_hwnd,
+            tr(L"Не удалось запустить поиск.\n"
+               L"Закройте программу и запустите её снова.",
+               L"Could not start the search.\n"
+               L"Close the program and start it again.")
+                .c_str(),
+            kAppName, MB_OK | MB_ICONERROR);
     }
 }
 
@@ -1705,6 +1968,22 @@ void MainWindow::activateSearchResult(int row) {
 
 void MainWindow::executeCommand(int id) {
     if (!m_settings) return;
+    const std::vector<std::string> transKeys = uiTranslationKeys();
+    if (id >= IDM_TRANS_BASE) {
+        const size_t index =
+            static_cast<size_t>(id - IDM_TRANS_BASE);
+        if (index < transKeys.size() && index < 100) {
+            const std::string &key = transKeys[index];
+            if (m_settings->translation != key) {
+                m_settings->translation = key;
+                updateReadingCombos();
+                updateMenuChecks();
+                populateSearchCombo();
+                rerender(true);
+            }
+            return;
+        }
+    }
     switch (id) {
     case IDM_PREV_SURA:
         if (m_currentSuraNumber > 1) {
@@ -1730,23 +2009,6 @@ void MainWindow::executeCommand(int id) {
     case IDM_SETTINGS:
         showSettingsDialog();
         break;
-    case IDM_TRANS_KULIEV:
-    case IDM_TRANS_ABUADEL:
-    case IDM_TRANS_SAADI:
-    case IDM_TRANS_IBN: {
-        std::string key = "kuliev";
-        if (id == IDM_TRANS_ABUADEL) key = "abuadel";
-        else if (id == IDM_TRANS_SAADI) key = "saadi";
-        else if (id == IDM_TRANS_IBN) key = "ibn";
-        if (m_settings->translation != key) {
-            m_settings->translation = key;
-            updateReadingCombos();
-            updateMenuChecks();
-            populateSearchCombo();
-            rerender(true);
-        }
-        break;
-    }
     case IDM_VIEW_ARABIC:
     case IDM_VIEW_TRANSLATION:
     case IDM_VIEW_TRANSLIT: {
@@ -1805,9 +2067,10 @@ void MainWindow::saveSettings() {
     std::wstring error;
     if (m_settings->save(m_settingsPath, &error)) return;
     const std::wstring message =
-        L"Не удалось сохранить параметры:\n" + m_settingsPath + L"\n\n"
-        + error;
-    MessageBoxW(m_hwnd, message.c_str(), kWindowTitle,
+        tr(L"Не удалось сохранить параметры:\n",
+           L"Could not save settings:\n")
+        + m_settingsPath + L"\n\n" + error;
+    MessageBoxW(m_hwnd, message.c_str(), kAppName,
                 MB_OK | MB_ICONERROR);
 }
 
@@ -1894,7 +2157,9 @@ LRESULT MainWindow::handleNotify(LPARAM lParam) {
                         + std::to_wstring(result.ayah);
                 } else if (col == 1) {
                     text = translationTitle(result.translationKey);
-                    if (result.hint) text += L" (сноска)";
+                    if (result.hint) {
+                        text += tr(L" (сноска)", L" (footnote)");
+                    }
                 } else {
                     text = sanitizeDisplayText(wide(result.snippet));
                 }
@@ -1929,7 +2194,7 @@ LRESULT MainWindow::handleNotify(LPARAM lParam) {
         if (link) {
             const int index = link->item.iLink;
             if (index >= 0 && index < 3) {
-                runSearchExample(kSearchExamples[index]);
+                runSearchExample(searchExampleQuery(index));
             }
         }
         return 0;
@@ -2019,8 +2284,7 @@ LRESULT MainWindow::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         if (id == IDC_COMBO_TRANSLATION && notification == CBN_SELCHANGE) {
             const int sel = static_cast<int>(
                 SendMessageW(m_comboTranslation, CB_GETCURSEL, 0, 0));
-            const std::vector<std::string> keys =
-                QuranData::translationKeys();
+            const std::vector<std::string> keys = uiTranslationKeys();
             if (sel >= 0 && sel < static_cast<int>(keys.size())
                 && m_settings->translation != keys[static_cast<size_t>(sel)]) {
                 m_settings->translation = keys[static_cast<size_t>(sel)];
@@ -2044,7 +2308,9 @@ LRESULT MainWindow::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
             else doSearch();
             return 0;
         }
-        if (id >= IDM_PREV_SURA && id <= IDM_ABOUT) {
+        if ((id >= IDM_PREV_SURA && id <= IDM_ABOUT)
+            || (id >= IDM_TRANS_BASE
+                && id < IDM_TRANS_BASE + 100)) {
             executeCommand(id);
             return 0;
         }
