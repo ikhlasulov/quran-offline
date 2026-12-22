@@ -110,7 +110,7 @@ works without a network connection and does not collect any data.
 
 ### Installer
 
-Download `TheNobleQuran-1.0.9-setup.exe` from
+Download `TheNobleQuran-1.0.10-setup.exe` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) and run it.
 The standard wizard installs the application for all users:
 
@@ -124,12 +124,12 @@ installation folder contains `TheNobleQuran.exe` and the standard uninstaller
 
 ### Portable archive
 
-Download `TheNobleQuran-1.0.9-win32.zip` from
+Download `TheNobleQuran-1.0.10-win32.zip` from
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), extract it to
 any folder and run `TheNobleQuran.exe`:
 
 ```text
-TheNobleQuran-1.0.9-win32\
+TheNobleQuran-1.0.10-win32\
   TheNobleQuran.exe
   LICENSE
   THIRD_PARTY.md
@@ -186,7 +186,7 @@ from `installer/TheNobleQuran.iss`:
 ISCC.exe installer\TheNobleQuran.iss
 ```
 
-It produces `dist/TheNobleQuran-1.0.9-setup.exe`.
+It produces `dist/TheNobleQuran-1.0.10-setup.exe`.
 
 ## Testing
 
