@@ -282,7 +282,7 @@ bool MainWindow::create(int showCommand) {
     if (screen) ReleaseDC(nullptr, screen);
 
     m_hwnd = CreateWindowExW(
-        0, className(), kAppName, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x,
+        0, className(), kAppName, WS_OVERLAPPEDWINDOW, x,
         y, width, height, nullptr, menu, m_instance, this);
     if (!m_hwnd) {
         if (menu) DestroyMenu(menu);
