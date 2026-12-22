@@ -233,7 +233,7 @@ bool MainWindow::create(int showCommand) {
     wc.hIcon = largeIcon;
     wc.hIconSm = smallIcon;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = nullptr;
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = className();
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
         return false;
@@ -420,13 +420,6 @@ void MainWindow::createControls() {
         TabCtrl_InsertItem(m_tab, i, &item);
     }
     TabCtrl_SetCurSel(m_tab, m_tabIndex);
-
-    // Empty standard static keeps the page surface in the system dialog face
-    // colour (no white page panel); it sits behind all page controls.
-    m_tabBack = CreateWindowExW(
-        0, L"STATIC", L"",
-        WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | SS_LEFT | SS_NOPREFIX,
-        0, 0, 0, 0, m_hwnd, nullptr, m_instance, nullptr);
 
     auto createStatic = [this](const wchar_t *text, DWORD style, int id = 0) {
         return CreateWindowExW(
@@ -694,7 +687,6 @@ void MainWindow::applyTabOrder() {
         if (w) bottomToTop.push_back(w);
     };
     add(m_tab);
-    add(m_tabBack);
     add(m_suraHeading);
     add(m_filterLabel);
     add(m_suraCount);
@@ -799,9 +791,6 @@ void MainWindow::layout() {
         std::max(sx(50), static_cast<int>(content.right - content.left));
     const int ch =
         std::max(sx(50), static_cast<int>(content.bottom - content.top));
-    if (m_tabBack) {
-        MoveWindow(m_tabBack, cx, cy, cw, ch, TRUE);
-    }
 
     layoutReading(RECT{cx, cy, cx + cw, cy + ch});
     layoutSearch(RECT{cx, cy, cx + cw, cy + ch});
@@ -2204,22 +2193,23 @@ LRESULT MainWindow::handleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_CREATE:
         return onCreate() ? 0 : -1;
-    case WM_ERASEBKGND: {
-        HDC dc = reinterpret_cast<HDC>(wParam);
-        RECT rc{};
-        GetClientRect(m_hwnd, &rc);
-        FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));
-        return 1;
-    }
-    case WM_CTLCOLORSTATIC:
-    case WM_CTLCOLORBTN: {
+    case WM_CTLCOLORSTATIC: {
         HDC dc = reinterpret_cast<HDC>(wParam);
         HWND control = reinterpret_cast<HWND>(lParam);
-        SetBkColor(dc, GetSysColor(COLOR_BTNFACE));
+        SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, GetSysColor(
             control && !IsWindowEnabled(control)
                 ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
-        return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_BTNFACE));
+        return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
+    }
+    case WM_CTLCOLORBTN: {
+        HDC dc = reinterpret_cast<HDC>(wParam);
+        HWND control = reinterpret_cast<HWND>(lParam);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, GetSysColor(
+            control && !IsWindowEnabled(control)
+                ? COLOR_GRAYTEXT : COLOR_WINDOWTEXT));
+        return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
     }
     case WM_SIZE:
         onSize(LOWORD(lParam), HIWORD(lParam));

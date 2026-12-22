@@ -115,7 +115,6 @@ private:
     HMENU m_menu = nullptr;
     HWND m_hwnd = nullptr;
     HWND m_tab = nullptr;
-    HWND m_tabBack = nullptr;
     HWND m_status = nullptr;
 
     // Reading tab: sidebar.

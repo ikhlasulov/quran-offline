@@ -111,7 +111,7 @@ Windows XP–11, следует системной теме, цветам и ш�
 
 ### Установщик
 
-Скачайте `TheNobleQuran-1.0.11-setup.exe` со страницы
+Скачайте `TheNobleQuran-1.0.12-setup.exe` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases) и запустите.
 Стандартный мастер установит приложение для всех пользователей:
 
@@ -125,12 +125,12 @@ Windows XP–11, следует системной теме, цветам и ш�
 
 ### Portable-архив
 
-Скачайте `TheNobleQuran-1.0.11-win32.zip` со страницы
+Скачайте `TheNobleQuran-1.0.12-win32.zip` со страницы
 [Releases](https://github.com/ikhlasulov/quran-offline/releases), распакуйте в
 любую папку и запустите `TheNobleQuran.exe`:
 
 ```text
-TheNobleQuran-1.0.11-win32\
+TheNobleQuran-1.0.12-win32\
   TheNobleQuran.exe
   LICENSE
   THIRD_PARTY.md
@@ -186,7 +186,7 @@ build/test_quran.exe    — консольный тест ядра
 ISCC.exe installer\TheNobleQuran.iss
 ```
 
-Он создаёт `dist/TheNobleQuran-1.0.11-setup.exe`.
+Он создаёт `dist/TheNobleQuran-1.0.12-setup.exe`.
 
 ## Тесты
 
