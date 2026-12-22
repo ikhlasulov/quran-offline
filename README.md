@@ -88,24 +88,6 @@ works without a network connection and does not collect any data.
   HTML/WebView engine.
 - **Privacy**: no telemetry, no account and no network access.
 
-## Screenshots
-
-| Reading | Search |
-|---|---|
-| ![Reading](README/main.png) | ![Search](README/search.png) |
-
-| Search result highlight | As-Saadi with footnotes |
-|---|---|
-| ![Highlight](README/highlight.png) | ![As-Saadi](README/saadi.png) |
-
-| Settings | Go to ayah |
-|---|---|
-| ![Settings](README/settings.png) | ![Go to ayah](README/goto.png) |
-
-<p align="center">
-  <img src="README/about-translations.png" alt="About translations"/>
-</p>
-
 ## Installation
 
 ### Installer
@@ -233,7 +215,7 @@ data/                normalized suras, translations and reports
 build/gen/           generated resource ids and compressed resources
 tests/               test_quran.cpp, test-wine.sh
 installer/           Inno Setup script for the Windows installer
-README/              logo and interface screenshots
+README/              logo and interface screenshot
 tools/               crawler, data builder, resource packer, icon builder
 ```
 
