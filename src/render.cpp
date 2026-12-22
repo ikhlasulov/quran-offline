@@ -165,14 +165,16 @@ PARAFORMAT2 makeParagraphFormat(ParagraphKind kind, bool lastInAyah,
         pf.dwMask |= PFM_RTLPARA;
         pf.wEffects |= PFE_RTLPARA;
         pf.wAlignment = PFA_RIGHT;
-        pf.dxRightIndent = 180;
+        pf.dxStartIndent = 220;
+        pf.dxRightIndent = 220;
         pf.dySpaceAfter = 260;
         break;
     case ParagraphKind::ArabicWrap:
         pf.dwMask |= PFM_RTLPARA;
         pf.wEffects |= PFE_RTLPARA;
         pf.wAlignment = PFA_RIGHT;
-        pf.dxRightIndent = 180;
+        pf.dxStartIndent = 220;
+        pf.dxRightIndent = 220;
         pf.dySpaceAfter = std::max<LONG>(80, arabicSize * 5);
         break;
     case ParagraphKind::Translit:
