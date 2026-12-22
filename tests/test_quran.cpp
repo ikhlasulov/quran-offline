@@ -173,6 +173,38 @@ void testSettings() {
     CHECK(!fromDisk.showTranslation);
     CHECK(fromDisk.showTranslit);
     DeleteFileW(path.c_str());
+
+    // Incompatible or damaged configs are recreated with defaults.
+    const std::wstring oldPath = tempPath(L"settings-old.json");
+    CHECK(writeFileAtomicUtf8(
+        oldPath,
+        "{\"layout_version\":1,\"translation\":\"saadi\","
+        "\"last_sura\":18,\"last_ayah\":10,\"show_translation\":false,"
+        "\"window_x\":1,\"window_y\":2,\"window_w\":1300,\"window_h\":900}"));
+    AppSettings oldConfig;
+    oldConfig.translation = "abuadel";
+    CHECK(!oldConfig.load(oldPath));
+    CHECK(oldConfig.translation == "kuliev");
+    CHECK(oldConfig.lastSura == 1 && oldConfig.lastAyah == 1);
+    CHECK(oldConfig.showTranslation);
+    CHECK(!oldConfig.windowSaved);
+    std::string rewritten;
+    CHECK(readFileUtf8(oldPath, rewritten));
+    const Json rewrittenJson = Json::parse(rewritten);
+    CHECK(rewrittenJson.isObject());
+    CHECK(rewrittenJson.get("layout_version").asInt() == 2);
+    CHECK(rewrittenJson.get("translation").asString() == "kuliev");
+    DeleteFileW(oldPath.c_str());
+
+    const std::wstring brokenPath = tempPath(L"settings-broken.json");
+    CHECK(writeFileAtomicUtf8(brokenPath, "{broken"));
+    AppSettings brokenConfig;
+    brokenConfig.translation = "saadi";
+    CHECK(!brokenConfig.load(brokenPath));
+    CHECK(brokenConfig.translation == "kuliev");
+    CHECK(readFileUtf8(brokenPath, rewritten));
+    CHECK(Json::parse(rewritten).get("layout_version").asInt() == 2);
+    DeleteFileW(brokenPath.c_str());
 }
 
 void testQuranData(const QuranData &quran) {
