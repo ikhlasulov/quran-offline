@@ -59,12 +59,12 @@ const wchar_t *searchExamplesLinkText() {
 }
 
 const wchar_t *searchExampleQuery(int index) {
-    static const wchar_t *const ru[3] = {L"милосерд", L"прощение",
-                                         L"Аллах"};
-    static const wchar_t *const en[3] = {L"merciful", L"forgiveness",
-                                         L"Allah"};
+    // The embedded translations are Russian, so examples must search the
+    // Russian corpus even when the interface language is English.
+    static const wchar_t *const queries[3] = {
+        L"милосерд", L"прощение", L"Аллах"};
     if (index < 0 || index >= 3) return L"";
-    return uiEnglish() ? en[index] : ru[index];
+    return queries[index];
 }
 
 #ifndef WC_LINK
