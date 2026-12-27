@@ -50,9 +50,9 @@ std::wstring searchNotFoundText() {
 
 const wchar_t *searchExamplesLinkText() {
     return uiEnglish()
-        ? L"Examples: <a href=\"#0\">merciful</a> · "
-          L"<a href=\"#1\">forgiveness</a> · "
-          L"<a href=\"#2\">Allah</a>"
+        ? L"Examples: <a href=\"#0\">милосерд</a> · "
+          L"<a href=\"#1\">прощение</a> · "
+          L"<a href=\"#2\">Аллах</a>"
         : L"Например: <a href=\"#0\">милосерд</a> · "
           L"<a href=\"#1\">прощение</a> · "
           L"<a href=\"#2\">Аллах</a>";
